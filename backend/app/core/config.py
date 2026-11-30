@@ -130,14 +130,77 @@ class Settings:
         "secrets/firebase-service-account.json"
     ).strip()
 
-    # Daily.co Video Consultations
-    DAILY_API_KEY: str = os.getenv("DAILY_API_KEY", "").strip()
-    DAILY_DOMAIN: str = os.getenv("DAILY_DOMAIN", "").strip()
-    DAILY_REST_URL: str = "https://api.daily.co/v1"
+    # Google Meet Video Consultations (OAuth 2.0 Web Client)
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    GOOGLE_CLIENT_SECRET: str = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    GOOGLE_MEET_REDIRECT_URI: str = os.getenv(
+        "GOOGLE_MEET_REDIRECT_URI",
+        "http://localhost:8000/api/consultations/google/callback"
+    ).strip()
+    GOOGLE_OAUTH_TOKEN_ENCRYPTION_KEY: str = os.getenv(
+        "GOOGLE_OAUTH_TOKEN_ENCRYPTION_KEY", ""
+    ).strip()
 
     # Optional family invitation email delivery (Resend)
     RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "").strip()
     FAMILY_INVITE_FROM: str = os.getenv("FAMILY_INVITE_FROM", "").strip()
+
+    # AWS Configuration
+    AWS_REGION: str = os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION", "us-east-1")).strip()
+    DYNAMODB_TABLE_NAME: str = os.getenv("DYNAMODB_TABLE_NAME", "BioTrajectoryHealthReadings").strip()
+    DYNAMODB_ENDPOINT_URL: Optional[str] = os.getenv("DYNAMODB_ENDPOINT_URL", None)
+
+    # Optional Amazon Bedrock AI configuration
+    AI_PROVIDER: str = os.getenv("AI_PROVIDER", "groq").strip().lower()
+    BEDROCK_MODEL_ID: str = os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1:0").strip()
+
+    # Optional Amazon Cognito User Pool configuration
+    COGNITO_USER_POOL_ID: str = os.getenv("COGNITO_USER_POOL_ID", "").strip()
+    COGNITO_APP_CLIENT_ID: str = os.getenv("COGNITO_APP_CLIENT_ID", "").strip()
+
+    # Google Cloud Translation Configuration
+    GOOGLE_TRANSLATE_API_KEY: str = os.getenv(
+        "GOOGLE_TRANSLATE_API_KEY",
+        os.getenv("GOOGLE_CLOUD_API_KEY", "")
+    ).strip()
+    GOOGLE_APPLICATION_CREDENTIALS: str = os.getenv(
+        "GOOGLE_APPLICATION_CREDENTIALS", ""
+    ).strip()
+    TRANSLATION_TIMEOUT_SECONDS: float = float(
+        os.getenv("TRANSLATION_TIMEOUT_SECONDS", "10.0")
+    )
+    TRANSLATION_CACHE_TTL_SECONDS: int = int(
+        os.getenv("TRANSLATION_CACHE_TTL_SECONDS", "600")
+    )
+    TRANSLATION_MAX_BATCH_SIZE: int = int(
+        os.getenv("TRANSLATION_MAX_BATCH_SIZE", "128")
+    )
+
+    # Google Maps Platform Places & Geocoding Configuration (Server-Side Only)
+    GOOGLE_MAPS_API_KEY: str = os.getenv(
+        "GOOGLE_MAPS_API_KEY",
+        os.getenv(
+            "GOOGLE_PLACES_API_KEY",
+            os.getenv("GOOGLE_CLOUD_API_KEY", "")
+        )
+    ).strip()
+    PLACES_SEARCH_TIMEOUT_SECONDS: float = float(
+        os.getenv("PLACES_SEARCH_TIMEOUT_SECONDS", "12.0")
+    )
+
+    # MedlinePlus Consumer Health Topics
+    MEDLINEPLUS_TIMEOUT_SECONDS: float = float(
+        os.getenv("MEDLINEPLUS_TIMEOUT_SECONDS", "8.0")
+    )
+
+    # Infermedica Clinical Triage (Server-Side Only)
+    INFERMEDICA_APP_ID: str = os.getenv("INFERMEDICA_APP_ID", "").strip()
+    INFERMEDICA_APP_KEY: str = os.getenv("INFERMEDICA_APP_KEY", "").strip()
+    INFERMEDICA_API_URL: str = os.getenv("INFERMEDICA_API_URL", "https://api.infermedica.com/v3").rstrip("/")
+    INFERMEDICA_MODEL: str = os.getenv("INFERMEDICA_MODEL", "infermedica-en").strip()
+    INFERMEDICA_TIMEOUT_SECONDS: float = float(
+        os.getenv("INFERMEDICA_TIMEOUT_SECONDS", "10.0")
+    )
 
     @property
     def firebase_credentials_file(self) -> Optional[Path]:
@@ -171,19 +234,59 @@ class Settings:
         )
 
     @property
+    def is_bedrock_configured(self) -> bool:
+        """Check whether Amazon Bedrock is configured as AI provider."""
+        return self.AI_PROVIDER == "bedrock" and bool(self.AWS_REGION)
+
+    @property
     def is_gemini_configured(self) -> bool:
         """Backward-compatible alias for Groq configuration."""
 
         return self.is_groq_configured
 
     @property
-    def is_daily_configured(self) -> bool:
-        """Check whether Daily.co API key is properly configured."""
+    def is_google_meet_configured(self) -> bool:
+        """Check whether Google Meet OAuth credentials are configured."""
         return bool(
-            self.DAILY_API_KEY
-            and self.DAILY_API_KEY.strip().lower() not in {
-                "your_daily_api_key_here",
+            self.GOOGLE_CLIENT_ID
+            and self.GOOGLE_CLIENT_SECRET
+            and self.GOOGLE_CLIENT_ID.strip().lower() not in {
+                "your_google_client_id_here",
+                "your_client_id",
+                "placeholder",
+                "",
+            }
+        )
+
+    @property
+    def is_infermedica_configured(self) -> bool:
+        """Check whether Infermedica API credentials are configured."""
+        return bool(
+            self.INFERMEDICA_APP_ID
+            and self.INFERMEDICA_APP_KEY
+            and self.INFERMEDICA_APP_ID.strip().lower() not in {
+                "your_infermedica_app_id_here",
+                "your_app_id",
+                "placeholder",
+                "",
+            }
+            and self.INFERMEDICA_APP_KEY.strip().lower() not in {
+                "your_infermedica_app_key_here",
+                "your_app_key",
+                "placeholder",
+                "",
+            }
+        )
+
+    @property
+    def is_google_maps_configured(self) -> bool:
+        """Check whether Google Maps Platform Places & Geocoding API key is configured."""
+        return bool(
+            self.GOOGLE_MAPS_API_KEY
+            and self.GOOGLE_MAPS_API_KEY.strip().lower() not in {
+                "your_google_maps_api_key_here",
                 "your_api_key",
+                "your_places_api_key_here",
                 "placeholder",
                 "",
             }

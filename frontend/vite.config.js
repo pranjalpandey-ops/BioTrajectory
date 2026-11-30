@@ -1,6 +1,10 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 function datasetsApiPlugin() {
   return {
@@ -71,6 +75,34 @@ function datasetsApiPlugin() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [datasetsApiPlugin(), react(), tailwindcss()],
+  server: {
+    host: '0.0.0.0',
+    port: 5173,
+  },
+  resolve: {
+    alias: [
+      { find: /^use-sync-external-store\/shim\/with-selector(\.js)?$/, replacement: path.resolve(__dirname, 'src/shims/useSyncExternalStoreWithSelector.js') },
+      { find: /^use-sync-external-store\/with-selector(\.js)?$/, replacement: path.resolve(__dirname, 'src/shims/useSyncExternalStoreWithSelector.js') },
+      { find: /^decimal\.js-light$/, replacement: path.resolve(__dirname, '../node_modules/decimal.js-light/decimal.mjs') },
+      { find: /^eventemitter3(\/.*)?$/, replacement: path.resolve(__dirname, 'src/shims/eventemitter3.js') },
+      { find: /^react-is(\/.*)?$/, replacement: path.resolve(__dirname, 'src/shims/reactIs.js') },
+    ]
+  },
+  optimizeDeps: {
+    noDiscovery: true,
+    include: [
+      'cookie',
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react-router',
+      'react-router-dom',
+      'use-sync-external-store',
+      'use-sync-external-store/shim',
+      'use-sync-external-store/shim/with-selector',
+      'use-sync-external-store/with-selector'
+    ]
+  },
   build: {
     target: 'esnext',
     cssCodeSplit: true,

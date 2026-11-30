@@ -480,6 +480,166 @@ class TestBioTrajectoryIntegration(unittest.TestCase):
             self.assertEqual(model_used, "qwen/qwen3.8-27b")
             print("✓ Test 19: Truncated Groq output handling verified.")
 
+    def test_20_live_disease_search_empty_and_query(self):
+        """20. Verify live disease search endpoint behaves correctly on empty and active queries."""
+        # Empty search returns curated prevalent conditions
+        resp_empty = self.client.get("/api/diseases")
+        self.assertEqual(resp_empty.status_code, 200)
+        data_empty = resp_empty.json()
+        self.assertGreater(data_empty["total"], 0)
+        self.assertIsInstance(data_empty["diseases"], list)
+
+        # Active search against live NLM MedlinePlus
+        resp = self.client.get("/api/diseases?search=asthma&retmax=2")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("diseases", data)
+        self.assertGreaterEqual(len(data["diseases"]), 1)
+        first = data["diseases"][0]
+        self.assertIn("id", first)
+        self.assertIn("name", first)
+        self.assertIn("categoryGroup", first)
+        self.assertIn("MedlinePlus", first["source"])
+        print("✓ Test 20: Live disease search empty prompt and on-demand search verified.")
+
+    def test_21_live_disease_detail_and_404(self):
+        """21. Verify live disease detail extraction and honest 404 for nonexistent conditions."""
+        resp = self.client.get("/api/diseases/asthma")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["id"], "asthma")
+        self.assertIn("whatIsIt", data)
+        self.assertIn("isAvailable", data)
+        self.assertIsInstance(data["isAvailable"], dict)
+        self.assertIn("reliableSources", data)
+
+        # Nonexistent condition returns 404, not fallback
+        resp_404 = self.client.get("/api/diseases/nonexistent_test_slug_xyz123")
+        self.assertEqual(resp_404.status_code, 404)
+        print("✓ Test 21: Live disease detail and transparent 404 verified.")
+
+    def test_22_live_who_surveillance_endpoint(self):
+        """22. Verify live WHO surveillance statistics endpoint."""
+        resp = self.client.get("/api/diseases/datasets/surveillance?disease=malaria&country=India")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("hasData", data)
+        self.assertIn("datasets", data)
+        self.assertIn("WHO", data["source"])
+        print("✓ Test 22: Live WHO surveillance statistics endpoint verified.")
+
+    def test_23_translation_status_endpoint(self):
+        """23. Verify translation status endpoint returns provider info and status."""
+        resp = self.client.get("/api/translate/status")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("configured", data)
+        self.assertEqual(data["provider"], "google-cloud-translation")
+        self.assertIn("en", data["supported_languages"])
+        self.assertIn("hi", data["supported_languages"])
+        print("✓ Test 23: Translation status endpoint verified.")
+
+    def test_24_translation_identical_language_bypass(self):
+        """24. Verify identical language translations return immediately without API call."""
+        resp = self.client.post("/api/translate", json={
+            "texts": ["Blood Pressure", "Heart Rate"],
+            "source_language": "en",
+            "target_language": "en"
+        })
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["translations"], ["Blood Pressure", "Heart Rate"])
+        print("✓ Test 24: Translation identical language bypass verified.")
+
+    def test_25_translation_validation_and_unconfigured(self):
+        """25. Verify translation input validation and unconfigured service handling."""
+        # Missing both texts and text
+        resp_invalid = self.client.post("/api/translate", json={
+            "source_language": "en",
+            "target_language": "hi"
+        })
+        self.assertEqual(resp_invalid.status_code, 400)
+
+        # Empty texts array returns empty translations
+        resp_empty = self.client.post("/api/translate", json={
+            "texts": [],
+            "source_language": "en",
+            "target_language": "hi"
+        })
+        self.assertEqual(resp_empty.status_code, 200)
+        self.assertEqual(resp_empty.json()["translations"], [])
+        print("✓ Test 25: Translation validation and unconfigured response verified.")
+
+    def test_26_translation_service_in_memory_caching(self):
+        """26. Verify translation service in-memory process caching."""
+        from app.services.translation_service import translation_service
+        # Prepopulate cache using the service's internal helper
+        translation_service._save_to_cache("Biomarker Trajectory", "en", "hi", "बायोमार्कर प्रक्षेपवक्र")
+
+        # Now translate batch containing that cached text
+        results = self._run_async(translation_service.translate_batch(
+            texts=["Biomarker Trajectory"],
+            source_lang="en",
+            target_lang="hi"
+        ))
+        self.assertEqual(results, ["बायोमार्कर प्रक्षेपवक्र"])
+        print("✓ Test 26: Translation service in-memory caching verified.")
+
+    def test_27_aws_readings_routes_registered(self):
+        """27. Verify AWS DynamoDB reading and trend routes are in OpenAPI schema."""
+        fastapi_app = getattr(app, "app", app)
+        paths = list(fastapi_app.openapi()["paths"].keys())
+        self.assertIn("/api/readings", paths)
+        self.assertIn("/api/readings/trend", paths)
+        self.assertIn("/api/readings/status", paths)
+        print("✓ Test 27: AWS DynamoDB reading and trend routes verified.")
+
+    def test_28_aws_readings_status_endpoint(self):
+        """28. Verify GET /api/readings/status reports AWS configuration and table name."""
+        resp = self.client.get("/api/readings/status")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn(data["status"], ["live_dynamodb", "in_memory_simulation"])
+        self.assertEqual(data["table_name"], settings.DYNAMODB_TABLE_NAME)
+        self.assertEqual(data["aws_region"], settings.AWS_REGION)
+        print("✓ Test 28: AWS DynamoDB diagnostic status endpoint verified.")
+
+    def test_29_aws_readings_crud_and_personal_trend(self):
+        """29. Verify end-to-end authenticated reading creation, listing, and personal trend."""
+        # 1. Post a new health reading
+        reading_payload = {
+            "type": "blood_pressure",
+            "values": {
+                "systolic": 120,
+                "diastolic": 80,
+                "bpm": 72
+            },
+            "measuredAt": "2026-11-26T10:00:00Z",
+            "notes": "Test reading for AWS DynamoDB verification"
+        }
+        post_resp = self.client.post("/api/readings", json=reading_payload)
+        self.assertEqual(post_resp.status_code, 201)
+        created = post_resp.json()
+        self.assertIn("id", created)
+        self.assertEqual(created["userId"], "test-user-1")
+        self.assertEqual(created["type"], "blood_pressure")
+
+        # 2. List readings for user
+        list_resp = self.client.get("/api/readings?limit=10")
+        self.assertEqual(list_resp.status_code, 200)
+        readings_list = list_resp.json()
+        self.assertIsInstance(readings_list, list)
+        self.assertTrue(any(r.get("id") == created["id"] for r in readings_list))
+
+        # 3. Retrieve personal trend
+        trend_resp = self.client.get("/api/readings/trend")
+        self.assertEqual(trend_resp.status_code, 200)
+        trend_data = trend_resp.json()
+        self.assertEqual(trend_data["user_id"], "test-user-1")
+        self.assertIn("recent_trajectory", trend_data)
+        self.assertGreaterEqual(trend_data["readings_count"], 1)
+        print("✓ Test 29: AWS reading persistence and personal trend workflow verified.")
+
 
 if __name__ == "__main__":
     unittest.main()

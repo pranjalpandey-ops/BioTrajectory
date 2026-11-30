@@ -289,7 +289,7 @@ export const DEFAULT_DEMO_STATS = {
   },
   system: {
     activeConsultations: 3,
-    dailyVideoStatus: "READY",
+    googleMeetVideoStatus: "READY",
     uptime: "99.98%",
     apiLatencyMs: 42,
   },

@@ -28,7 +28,7 @@ import { useLanguage } from '../../context/LanguageContext';
 
 export default function DoctorExplorePage() {
   const navigate = useNavigate();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const isHi = language === 'hi';
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -41,28 +41,28 @@ export default function DoctorExplorePage() {
   const categories = useMemo(() => {
     const list = GLOBAL_DISEASE_LIST;
     return [
-      { id: 'all', label: isHi ? `सभी स्थितियां (${list.length})` : `All Conditions (${list.length})`, count: list.length },
-      { id: 'cardiovascular', label: isHi ? 'हृदय एवं परिसंचरण' : 'Cardiovascular & Heart', count: list.filter(d => d.category === 'Cardiovascular & Heart' || d.category === 'Heart & Circulation').length },
-      { id: 'common', label: isHi ? 'सामान्य बीमारियाँ' : 'Common Illnesses', count: list.filter(d => d.category === 'Common Illnesses').length },
-      { id: 'endocrine', label: isHi ? 'हार्मोन व मेटाबॉलिज्म' : 'Endocrine & Metabolic', count: list.filter(d => d.category === 'Endocrine & Hormones').length },
-      { id: 'neurology', label: isHi ? 'न्यूरोलॉजी व मस्तिष्क' : 'Neurology & Brain', count: list.filter(d => d.category === 'Neurology & Brain').length },
-      { id: 'respiratory', label: isHi ? 'श्वसन व फेफड़े' : 'Respiratory & Pulmonary', count: list.filter(d => d.category === 'Respiratory & Lungs').length },
-      { id: 'digestive', label: isHi ? 'पाचन व यकृत' : 'Digestive & Liver', count: list.filter(d => d.category === 'Digestive & Liver').length },
-      { id: 'renal', label: isHi ? 'गुर्दे व मूत्र प्रणाली' : 'Kidneys & Urinary', count: list.filter(d => d.category === 'Kidneys & Urinary').length },
-      { id: 'infectious', label: isHi ? 'संक्रामक व उष्णकटिबंधीय' : 'Infectious & Tropical', count: list.filter(d => d.category === 'Infectious & Tropical').length },
-      { id: 'musculoskeletal', label: isHi ? 'अस्थि व स्वप्रतिरक्षी' : 'Musculoskeletal & Autoimmune', count: list.filter(d => d.category === 'Bones & Autoimmune').length },
-      { id: 'mental', label: isHi ? 'मानसिक स्वास्थ्य' : 'Mental Health', count: list.filter(d => d.category === 'Mental Health').length },
-      { id: 'skin', label: isHi ? 'त्वचा व डर्मेटोलॉजी' : 'Dermatology & Skin', count: list.filter(d => d.category === 'Skin & Dermatology').length },
-      { id: 'cancer', label: isHi ? 'ऑन्कोलॉजी / कैंसर' : 'Oncology & Cancer', count: list.filter(d => d.category === 'Cancer Types' || d.category === 'Cancer & Oncology').length },
-      { id: 'blood', label: isHi ? 'रक्त व हेमेटोलॉजी' : 'Blood & Hematology', count: list.filter(d => d.category === 'Blood & Hematology').length },
+      { id: 'all', label: t('All Conditions ({count})', { count: list.length }), count: list.length },
+      { id: 'cardiovascular', label: t('Cardiovascular & Heart'), count: list.filter(d => d.category === 'Cardiovascular & Heart' || d.category === 'Heart & Circulation').length },
+      { id: 'common', label: t('Common Illnesses'), count: list.filter(d => d.category === 'Common Illnesses').length },
+      { id: 'endocrine', label: t('Endocrine & Metabolic'), count: list.filter(d => d.category === 'Endocrine & Hormones').length },
+      { id: 'neurology', label: t('Neurology & Brain'), count: list.filter(d => d.category === 'Neurology & Brain').length },
+      { id: 'respiratory', label: t('Respiratory & Pulmonary'), count: list.filter(d => d.category === 'Respiratory & Lungs').length },
+      { id: 'digestive', label: t('Digestive & Liver'), count: list.filter(d => d.category === 'Digestive & Liver').length },
+      { id: 'renal', label: t('Kidneys & Urinary'), count: list.filter(d => d.category === 'Kidneys & Urinary').length },
+      { id: 'infectious', label: t('Infectious & Tropical'), count: list.filter(d => d.category === 'Infectious & Tropical').length },
+      { id: 'musculoskeletal', label: t('Musculoskeletal & Autoimmune'), count: list.filter(d => d.category === 'Bones & Autoimmune').length },
+      { id: 'mental', label: t('Mental Health'), count: list.filter(d => d.category === 'Mental Health').length },
+      { id: 'skin', label: t('Dermatology & Skin'), count: list.filter(d => d.category === 'Skin & Dermatology').length },
+      { id: 'cancer', label: t('Oncology & Cancer'), count: list.filter(d => d.category === 'Cancer Types' || d.category === 'Cancer & Oncology').length },
+      { id: 'blood', label: t('Blood & Hematology'), count: list.filter(d => d.category === 'Blood & Hematology').length },
     ];
-  }, [isHi]);
+  }, [t]);
 
   const pillarFilters = [
-    { id: 'all', label: isHi ? 'तीनों स्तंभ (All 3 Pillars)' : 'All 3 Clinical Pillars', icon: Layers },
-    { id: 'tests', label: isHi ? 'आवश्यक जाँच (Required Tests)' : 'Required Tests', icon: FlaskConical },
-    { id: 'symptoms', label: isHi ? 'लक्षण (Symptoms)' : 'Clinical Symptoms', icon: Stethoscope },
-    { id: 'prescriptions', label: isHi ? 'दवा / नुस्खा (Prescriptions)' : 'Prescriptions & Regimens', icon: Pill },
+    { id: 'all', label: t('All 3 Clinical Pillars'), icon: Layers },
+    { id: 'tests', label: t('Required Tests'), icon: FlaskConical },
+    { id: 'symptoms', label: t('Clinical Symptoms'), icon: Stethoscope },
+    { id: 'prescriptions', label: t('Prescriptions & Regimens'), icon: Pill },
   ];
 
   const filteredDiseases = useMemo(() => {
@@ -196,7 +196,7 @@ export default function DoctorExplorePage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/20 text-blue-200 border border-blue-400/30">
               <Sparkles className="w-3.5 h-3.5 text-blue-300" />
-              {isHi ? 'वैश्विक स्वास्थ्य क्लिनिकल डेटाबेस' : 'Global Health Clinical Knowledgebase'}
+              {t('Global Health Clinical Knowledgebase')}
             </span>
             <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-medium">
               WHO • CDC • NCCN 2026 • AHA/ACC • ADA • KDIGO
@@ -205,12 +205,10 @@ export default function DoctorExplorePage() {
 
           <div className="max-w-3xl">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              {isHi ? 'रोग प्रोटोकॉल व वैश्विक क्लिनिकल दिशानिर्देश' : 'Disease Protocols & Global Clinical Guidelines'}
+              {t('Disease Protocols & Global Clinical Guidelines')}
             </h1>
             <p className="text-blue-100/80 text-xs sm:text-sm mt-2 leading-relaxed">
-              {isHi
-                ? `${GLOBAL_DISEASE_LIST.length} प्रमुख बीमारियों के लिए आवश्यक जाँचें (Required Tests), लक्षण (Symptoms), और साक्ष्य-आधारित दवा नुस्खे (Evidence-Based Prescriptions) सीधे एक ही स्थान पर उपलब्ध।`
-                : `Direct access to Required Diagnostic Tests, Hallmark & Red-Flag Symptoms, and Evidence-Based Pharmacotherapy Prescriptions across all ${GLOBAL_DISEASE_LIST.length} health conditions.`}
+              {t(`Direct access to Required Diagnostic Tests, Hallmark & Red-Flag Symptoms, and Evidence-Based Pharmacotherapy Prescriptions across all {count} health conditions.`, { count: GLOBAL_DISEASE_LIST.length })}
             </p>
           </div>
 
@@ -245,11 +243,7 @@ export default function DoctorExplorePage() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={
-              isHi
-                ? 'रोग का नाम, जाँच (उदा. HbA1c, Troponin), लक्षण (उदा. छाती में दर्द, बुखार), या दवा (उदा. Metformin, Telmisartan) खोजें...'
-                : 'Search by disease name, test (e.g. HbA1c, Troponin, GeneXpert), symptom (e.g. chest pain, fever), or drug (e.g. Metformin, Telmisartan)...'
-            }
+            placeholder={t('Search by disease name, test (e.g. HbA1c, Troponin, GeneXpert), symptom, or drug...')}
             className="w-full pl-12 pr-10 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm"
           />
           {searchTerm && (

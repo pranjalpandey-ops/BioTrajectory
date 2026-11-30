@@ -10,10 +10,14 @@ import {
   ArrowRight,
   ShieldCheck,
   AlertCircle,
-  Check
+  Check,
+  Home,
+  Undo2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import BrandLogo from '../../components/common/BrandLogo';
+import LanguageSwitcher from '../../components/common/LanguageSwitcher';
 import DisclaimerBanner from '../../components/common/DisclaimerBanner';
 
 export default function RegisterPage() {
@@ -27,6 +31,7 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
 
   const { register } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -84,14 +89,32 @@ navigate('/dashboard', { replace: true });
 
       <div className="w-full max-w-md space-y-6 relative z-10">
         
+        {/* Top Navigation Bar with Back to Home & Language Switcher */}
+        <div className="flex items-center justify-between px-1 gap-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl glass-card text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-all cursor-pointer shadow-xs active:scale-95 group"
+            title={t('nav.backToHome', {}, 'Back to Home')}
+          >
+            <Home className="w-4 h-4 text-cyan-600 dark:text-cyan-400 group-hover:-translate-x-0.5 transition-transform" />
+            <span>{t('nav.backToHome', {}, 'Back to Home')}</span>
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+          </div>
+        </div>
+
         {/* Brand Card Header */}
         <div className="text-center space-y-2">
           <div className="flex justify-center pb-1">
             <BrandLogo size="lg" />
           </div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Create Your Health Account</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            {t('auth.registerTitle', {}, 'Create Your Health Account')}
+          </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Start continuous personal biological trajectory tracking
+            {t('auth.registerSubtitle', {}, 'Start continuous personal biological trajectory tracking')}
           </p>
         </div>
 
@@ -207,14 +230,26 @@ navigate('/dashboard', { replace: true });
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            {/* Back to Login */}
-            <div className="pt-2 text-center">
-              <Link
-                to="/login"
-                className="text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400"
-              >
-                Already have an account? <span className="text-cyan-600 dark:text-cyan-400 font-semibold">Sign in</span>
-              </Link>
+            {/* Back to Login & Return to Home */}
+            <div className="pt-2 text-center space-y-2">
+              <div>
+                <Link
+                  to="/login"
+                  className="text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400"
+                >
+                  {t('auth.alreadyHaveAccount', {}, 'Already have an account?')}{' '}
+                  <span className="text-cyan-600 dark:text-cyan-400 font-semibold">{t('nav.login', {}, 'Sign in')}</span>
+                </Link>
+              </div>
+              <div className="pt-1">
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>{t('nav.backToHome', {}, 'Return to Home')}</span>
+                </Link>
+              </div>
             </div>
           </form>
         </div>

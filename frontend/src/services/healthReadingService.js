@@ -10,7 +10,22 @@ import {
   Timestamp
 } from 'firebase/firestore';
 
-import { db } from './firebase';
+import { db, auth, FirebaseService } from './firebase';
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+
+async function getAuthToken(uid) {
+  try {
+    const user = auth?.currentUser || (FirebaseService && FirebaseService.getCurrentUser ? FirebaseService.getCurrentUser() : null);
+    if (user && typeof user.getIdToken === 'function') {
+      return await user.getIdToken();
+    }
+  } catch {
+    // fallback
+  }
+  return `demo_token_user_${uid || 'demo-patient-uid-003'}`;
+}
 
 const ALLOWED_SOURCES = new Set(['manual', 'imported']);
 
@@ -635,6 +650,55 @@ export const healthReadingService = {
       isCustom: true
     };
 
+    // 1. Primary: Route to AWS DynamoDB Backend via authorized API
+    try {
+      const token = await getAuthToken(uid);
+      const res = await fetch(`${API_BASE_URL}/api/readings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          type: record.type,
+          values: record.values,
+          measuredAt: record.measuredAt,
+          source: record.source,
+          notes: record.notes
+        })
+      });
+
+      if (res.ok) {
+        const saved = await res.json();
+        const savedRecord = {
+          ...record,
+          id: saved.id,
+          storage: 'aws_dynamodb',
+          createdAt: saved.createdAt
+        };
+
+        // Also keep local cache updated for offline resilience
+        try {
+          const stored = localStorage.getItem('bt_demo_user_readings');
+          const parsed = stored ? JSON.parse(stored) : [];
+          localStorage.setItem(
+            'bt_demo_user_readings',
+            JSON.stringify([savedRecord, ...(Array.isArray(parsed) ? parsed : [])])
+          );
+        } catch {
+          // ignore cache errors
+        }
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('biotraj_reading_added', { detail: savedRecord }));
+        }
+
+        return savedRecord;
+      }
+    } catch (awsErr) {
+      console.warn("AWS DynamoDB backend route unavailable, proceeding with standard persistence:", awsErr);
+    }
+
     if (isDemoUser(uid)) {
       let existing = [];
 
@@ -721,6 +785,27 @@ export const healthReadingService = {
       limitCount > 1000
     ) {
       throw new Error('Limit must be between 1 and 1000.');
+    }
+
+    // 1. Primary: Attempt to query from AWS DynamoDB backend
+    try {
+      const token = await getAuthToken(uid);
+      const res = await fetch(`${API_BASE_URL}/api/readings?limit=${limitCount}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        const awsReadings = await res.json();
+        if (Array.isArray(awsReadings) && awsReadings.length > 0) {
+          return [
+            ...awsReadings,
+            ...DEFAULT_CLINICAL_MEDICAL_RECORDS.filter(r => r.type === 'urine_test')
+          ].slice(0, limitCount);
+        }
+      }
+    } catch (awsErr) {
+      console.warn("AWS DynamoDB backend query failed, falling back to local/remote:", awsErr);
     }
 
     let custom = [];
@@ -1047,6 +1132,39 @@ export const healthReadingService = {
     }
 
     return latest;
+  },
+
+  async getPersonalTrend(uid) {
+    try {
+      const token = await getAuthToken(uid);
+      const res = await fetch(`${API_BASE_URL}/api/readings/trend`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn("Could not retrieve AWS personal trend:", e);
+    }
+    return null;
+  },
+
+  async getStorageStatus() {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/readings/status`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn("Could not check AWS storage status:", e);
+    }
+    return {
+      status: 'offline',
+      live_dynamodb_available: false,
+      table_name: 'BioTrajectoryHealthReadings'
+    };
   }
 };
 

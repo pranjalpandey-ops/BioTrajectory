@@ -1,168 +1,132 @@
 /**
- * BioTrajectory Disease Library Data Service
+ * BioTrajectory Live On-Demand Disease Library Service
  * 
- * Provides an asynchronous, maintainable data layer for all disease information.
- * Features:
- * - Decouples UI pages from data structures
- * - Asynchronously fetches from BioTrajectory backend API (/api/diseases) when available
- * - Falls back to bundled, medically-curated knowledgebase (DISEASES_DATABASE) when offline or in static deploy
- * - Dynamically derives categories, subcategories, and counts without hardcoded numbers
+ * Communicates with the BioTrajectory backend API (/api/diseases)
+ * which routes to NIH MedlinePlus Web Service for verified clinical medical data.
+ * 
+ * Rules:
+ * - Transient in-memory execution only. No localStorage, Firestore, or persistent caches.
+ * - No silent fallback to bundled databases on network/API failure.
+ * - Always preserves source attribution (NIH MedlinePlus).
  */
-
-import {
-  DISEASES_DATABASE,
-  PRIMARY_CATEGORIES,
-  SUB_CATEGORIES
-} from '../data/diseasesData';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
 class DiseaseService {
-  constructor() {
-    this._cachedDiseases = null;
-    this._cachedCategories = null;
-    this._cachedSubCategories = null;
-  }
-
   /**
-   * Fetch all diseases asynchronously with offline-first resilience.
+   * Search for diseases and conditions on-demand against live medical sources.
+   *
+   * @param {string} query - Medical condition, symptom, or term to search for.
+   * @param {Object} options - Optional filters (category, retmax, signal).
+   * @returns {Promise<{
+   *   source: string,
+   *   source_url: string,
+   *   search_query: string,
+   *   total: number,
+   *   filtered_count: number,
+   *   primary_categories: string[],
+   *   diseases: Array<Object>
+   * }>}
    */
-  async getAllDiseases(forceRefresh = false) {
-    if (this._cachedDiseases && !forceRefresh) {
-      return this._cachedDiseases;
+  async searchDiseases(query = '', { category = 'All Conditions', retmax = 25, signal = null } = {}) {
+    const trimmed = query.trim();
+    const params = new URLSearchParams();
+
+    if (trimmed) {
+      params.append('search', trimmed);
+      params.append('retmax', String(retmax));
     }
 
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+    if (category && category !== 'All Conditions') {
+      params.append('category', category);
+    }
 
-      const res = await fetch(`${API_BASE_URL}/api/diseases`, {
-        signal: controller.signal,
-        headers: { Accept: 'application/json' }
-      });
-      clearTimeout(timeoutId);
+    const queryString = params.toString();
+    const url = queryString ? `${API_BASE_URL}/api/diseases?${queryString}` : `${API_BASE_URL}/api/diseases`;
+    const response = await fetch(url, {
+      signal,
+      headers: {
+        Accept: 'application/json'
+      }
+    });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.diseases) && data.diseases.length > 0) {
-          this._cachedDiseases = data.diseases;
-          if (Array.isArray(data.primary_categories)) {
-            this._cachedCategories = data.primary_categories;
-          }
-          if (Array.isArray(data.sub_categories)) {
-            this._cachedSubCategories = data.sub_categories;
-          }
-          return this._cachedDiseases;
+    if (!response.ok) {
+      let errorDetail = `Medical data service returned error ${response.status}.`;
+      try {
+        const errorJson = await response.json();
+        if (errorJson && errorJson.detail) {
+          errorDetail = errorJson.detail;
         }
+      } catch {
+        // use default error message
       }
-    } catch {
-      // Graceful fallback to bundled curated data
+      throw new Error(errorDetail);
     }
 
-    // Default fallback to bundled knowledgebase
-    this._cachedDiseases = DISEASES_DATABASE;
-    return this._cachedDiseases;
+    const data = await response.json();
+    return data;
   }
 
   /**
-   * Retrieve a single disease by its identifier.
+   * Retrieve full clinical details on-demand for a single disease ID from live medical source.
+   *
+   * @param {string} id - The disease slug or identifier.
+   * @param {Object} options - Optional fetch options (signal).
+   * @returns {Promise<Object>}
    */
-  async getDiseaseById(id) {
-    if (!id) return null;
-
-    // Check memory cache first
-    if (this._cachedDiseases) {
-      const match = this._cachedDiseases.find(d => d.id === id);
-      if (match) return match;
+  async getDiseaseById(id, { signal = null } = {}) {
+    if (!id || !id.trim()) {
+      throw new Error('Condition identifier is required.');
     }
 
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const cleanId = id.trim().toLowerCase();
+    const url = `${API_BASE_URL}/api/diseases/${encodeURIComponent(cleanId)}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/diseases/${encodeURIComponent(id)}`, {
-        signal: controller.signal,
-        headers: { Accept: 'application/json' }
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const disease = await res.json();
-        if (disease && disease.id) return disease;
-      }
-    } catch {
-      // Fallback
-    }
-
-    // Fallback to bundled dataset
-    return DISEASES_DATABASE.find(d => d.id === id) || null;
-  }
-
-  /**
-   * Dynamically derive primary categories from the loaded diseases dataset.
-   */
-  async getCategories() {
-    if (this._cachedCategories) {
-      return this._cachedCategories;
-    }
-
-    const diseases = await this.getAllDiseases();
-    const categoriesSet = new Set();
-    diseases.forEach(d => {
-      if (d.categoryGroup) categoriesSet.add(d.categoryGroup);
-    });
-
-    const categories = ['All Conditions', ...Array.from(categoriesSet)];
-    this._cachedCategories = categories.length > 1 ? categories : PRIMARY_CATEGORIES;
-    return this._cachedCategories;
-  }
-
-  /**
-   * Dynamically derive subcategories from the loaded diseases dataset.
-   */
-  async getSubCategories(categoryGroup = null) {
-    const diseases = await this.getAllDiseases();
-    const subSet = new Set();
-
-    diseases.forEach(d => {
-      if (!categoryGroup || categoryGroup === 'All Conditions' || d.categoryGroup === categoryGroup) {
-        if (d.subCategory) subSet.add(d.subCategory);
+    const response = await fetch(url, {
+      signal,
+      headers: {
+        Accept: 'application/json'
       }
     });
 
-    const subCategories = ['All', ...Array.from(subSet)];
-    return subCategories.length > 1 ? subCategories : SUB_CATEGORIES;
+    if (response.status === 404) {
+      return null;
+    }
+
+    if (!response.ok) {
+      let errorDetail = `Failed to load clinical guide (Status ${response.status}).`;
+      try {
+        const errorJson = await response.json();
+        if (errorJson && errorJson.detail) {
+          errorDetail = errorJson.detail;
+        }
+      } catch {
+        // fallback
+      }
+      throw new Error(errorDetail);
+    }
+
+    const disease = await response.json();
+    return disease;
   }
 
   /**
-   * Filter and search diseases with query parameters.
+   * Suggested medical search queries for instant discovery.
+   * Transient array of search keywords - not full clinical data.
    */
-  async searchDiseases(query = '', { category = 'All Conditions', subCategory = 'All' } = {}) {
-    const diseases = await this.getAllDiseases();
-    const q = query.toLowerCase().trim();
-
-    return diseases.filter(disease => {
-      const matchesCategory =
-        category === 'All Conditions' ||
-        disease.categoryGroup?.toLowerCase() === category.toLowerCase();
-
-      const matchesSub =
-        subCategory === 'All' ||
-        disease.subCategory?.toLowerCase() === subCategory.toLowerCase();
-
-      if (!matchesCategory || !matchesSub) return false;
-      if (!q) return true;
-
-      const nameMatch = disease.name?.toLowerCase().includes(q);
-      const medicalNameMatch = disease.medicalName?.toLowerCase().includes(q);
-      const descMatch = disease.shortDescription?.toLowerCase().includes(q);
-      const signsMatch = Array.isArray(disease.signsYouMayNotice) &&
-        disease.signsYouMayNotice.some(s => s?.toLowerCase().includes(q));
-      const causesMatch = Array.isArray(disease.whyDoesItHappen) &&
-        disease.whyDoesItHappen.some(c => c?.toLowerCase().includes(q));
-
-      return nameMatch || medicalNameMatch || descMatch || signsMatch || causesMatch;
-    });
+  getSuggestedSearchTerms() {
+    return [
+      'Asthma',
+      'Dengue',
+      'Diabetes',
+      'Tuberculosis',
+      'High Blood Pressure',
+      'Malaria',
+      'Migraine',
+      'Pneumonia',
+      'Allergy',
+      'Hepatitis'
+    ];
   }
 }
 

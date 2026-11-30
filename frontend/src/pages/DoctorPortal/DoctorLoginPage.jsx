@@ -169,7 +169,7 @@ export default function DoctorLoginPage() {
             disabled={loading}
             className="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-[18px] transition-all shadow-md active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
-            <span>{loading ? (isHindi ? 'सत्यापन जारी है...' : 'Authenticating...') : t('doctor.signInDoctor', {}, 'Sign In as Doctor')}</span>
+            <span>{loading ? t('Authenticating...') : t('doctor.signInDoctor', {}, 'Sign In as Doctor')}</span>
             <ArrowRight className="w-5 h-5" />
           </button>
         </form>
@@ -177,7 +177,7 @@ export default function DoctorLoginPage() {
         {/* Demo Doctor Quick Sign In Options */}
         <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400 text-center">
-            {isHindi ? 'विकास एवं क्लिनिकल डेमो परीक्षण' : 'Development & Clinical Demo Testing'}
+            {t('Development & Clinical Demo Testing')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button

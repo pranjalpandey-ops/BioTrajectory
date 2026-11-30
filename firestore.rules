@@ -833,7 +833,19 @@ service cloud.firestore {
     }
 
     // ============================================================
-    // 20. DEFAULT DENY
+    // 20. DOCTOR GOOGLE CREDENTIALS & OAUTH STATES (SERVER ONLY)
+    // ============================================================
+
+    match /doctor_google_credentials/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /oauth_states/{document=**} {
+      allow read, write: if false;
+    }
+
+    // ============================================================
+    // 21. DEFAULT DENY
     // ============================================================
 
     match /{document=**} {

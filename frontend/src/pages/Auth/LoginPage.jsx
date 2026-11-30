@@ -216,7 +216,7 @@ export default function LoginPage() {
               </span>
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isHindi ? 'त्वरित प्रवेश के लिए क्लिक करें' : 'Click to autofill or sign in'}
+              {t('Click to autofill or sign in')}
             </span>
           </div>
 

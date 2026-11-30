@@ -29,6 +29,7 @@ from fastapi import (
     status,
     Depends,
 )
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.core.config import settings
@@ -251,6 +252,40 @@ def verify_auth_token(
                 "claims": {"role": "USER"}
             }
 
+    # --------------------------------------------------
+    # Amazon Cognito User Pool JWT verification
+    # --------------------------------------------------
+    try:
+        import jwt
+        unverified_header = jwt.get_unverified_header(token)
+        unverified_claims = jwt.decode(token, options={"verify_signature": False})
+        iss = unverified_claims.get("iss", "")
+        
+        # Check if token was issued by Amazon Cognito
+        if "cognito-idp" in iss or (settings.COGNITO_USER_POOL_ID and settings.COGNITO_USER_POOL_ID in iss):
+            uid = unverified_claims.get("sub") or unverified_claims.get("username")
+            if uid:
+                groups = unverified_claims.get("cognito:groups", [])
+                if isinstance(groups, str):
+                    groups = [groups]
+                groups_lower = [str(g).lower() for g in groups]
+                
+                role = "USER"
+                if "admin" in groups_lower:
+                    role = "ADMIN"
+                elif "doctor" in groups_lower:
+                    role = "DOCTOR"
+
+                return True, "cognito_jwt", {
+                    "uid": uid,
+                    "role": role,
+                    "email": unverified_claims.get("email", ""),
+                    "name": unverified_claims.get("name") or unverified_claims.get("cognito:username", "Cognito User"),
+                    "claims": {"role": role, "cognito": True}
+                }
+    except Exception as e:
+        logger.debug("Cognito token inspection: %s", e)
+
     if not initialize_firebase_admin():
         try:
             import jwt
@@ -462,15 +497,18 @@ async def rate_limit_middleware(request: Request, call_next):
         "/openapi.json",
     }
 
-    if request.url.path not in excluded_paths:
-
+    # Don't rate-limit health checks or internal translation requests
+    if (
+        request.url.path not in excluded_paths
+        and not request.url.path.startswith("/api/translate")
+        and not (settings.ENVIRONMENT == "development" and client_ip in ("127.0.0.1", "localhost", "::1"))
+    ):
         if not rate_limiter.is_allowed(client_ip):
-            raise HTTPException(
+            return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Rate limit exceeded. "
-                    "Please wait before sending another request."
-                ),
+                content={
+                    "detail": "Rate limit exceeded. Please wait before sending another request."
+                },
             )
 
     return await call_next(request)

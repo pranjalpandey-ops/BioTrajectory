@@ -565,9 +565,15 @@ export default function DailyReportsPage() {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            My Day
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              My Day
+            </h1>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_6px_rgba(16,185,129,0.7)]" />
+              <span>AWS DynamoDB Workflow</span>
+            </span>
+          </div>
 
           <p className="text-[17px] text-slate-600 dark:text-slate-400 mt-1">
             Your recorded health measurements and activity history
@@ -786,7 +792,14 @@ export default function DailyReportsPage() {
                     </td>
 
                     <td className="py-4 px-3 capitalize">
-                      {record.source}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{record.source}</span>
+                        {record.storage === 'aws_dynamodb' && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                            AWS DynamoDB
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-4 px-3">

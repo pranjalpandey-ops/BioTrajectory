@@ -41,10 +41,22 @@
       (function() {
         try {
           var p = window.location.pathname;
+          var s = document.getElementById('biotrajectory-initial-splash');
           // Only show instant splash overlay if accessing root or home
           if (p !== '/' && p !== '/home' && !window.location.search.includes('splash=true')) {
-            var s = document.getElementById('biotrajectory-initial-splash');
             if (s) s.remove();
+          } else {
+            // Failsafe auto-dismiss after set time (3s) if React takes time
+            setTimeout(function() {
+              var el = document.getElementById('biotrajectory-initial-splash');
+              if (el) {
+                el.style.transition = 'opacity 0.4s ease-out';
+                el.style.opacity = '0';
+                setTimeout(function() {
+                  if (el && el.parentNode) el.parentNode.removeChild(el);
+                }, 400);
+              }
+            }, 3000);
           }
         } catch(e) {}
       })();
