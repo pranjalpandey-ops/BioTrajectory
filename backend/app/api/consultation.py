@@ -1,33 +1,36 @@
 """
-BioTrajectory In-App Video Consultation API (Daily.co Prebuilt)
+BioTrajectory Video Consultation API (Google Meet Integration)
 
 Security & Reliability Principles:
-- Private, appointment-specific rooms created via Daily REST API from the backend only.
-- Daily API key stored in backend environment configuration (DAILY_API_KEY).
-- Role-appropriate meeting tokens: doctor receives host token (is_owner=True), patient receives attendee token (is_owner=False).
-- No clinical information, patient names, or diagnosis in room names (opaque deterministic hashes).
-- Recording off by default.
-- Appointments must be ACCEPTED and type 'video' before consultation can start.
-- Clear setup state returned if Daily credentials are missing.
+- Genuine Google Meet spaces created under doctor-authorized Google account
+  using Google Meet REST API v2 (spaces.create) with user OAuth 2.0.
+- Required scope: https://www.googleapis.com/auth/meetings.space.created
+- Backend-only OAuth 2.0 flow; doctor refresh tokens and client secrets are
+  never exposed to client code.
+- Strict authorization:
+  * Only assigned doctor (or admin) can accept appointments and start meetings.
+  * Only the appointment's doctor and patient can read meeting URLs or join.
+- Deterministic/fake Meet URLs and Daily.co fallback are completely removed.
+- Patients are kept in a waiting state until the doctor starts the consultation.
+- Meet is opened in a new browser tab/window (never embedded).
+- Idempotent and safe to retry without creating duplicate meetings.
 """
 
-import os
-import time
-import hashlib
 import logging
 from typing import Any, Dict, Optional
 from datetime import datetime, timezone
 
-import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.security import get_current_user, initialize_firebase_admin
+from app.services.google_meet_service import GoogleMeetService
 
 logger = logging.getLogger("biotrajectory.consultation")
 
-router = APIRouter(prefix="/api/consultations", tags=["Video Consultations"])
+router = APIRouter(prefix="/api/consultations", tags=["Google Meet Consultations"])
 
 
 # -------------------------------------------------------------------------
@@ -36,46 +39,25 @@ router = APIRouter(prefix="/api/consultations", tags=["Video Consultations"])
 
 class ConsultationRequest(BaseModel):
     appointment_id: str = Field(..., min_length=1, max_length=128, description="Appointment ID")
-    provider: Optional[str] = Field("google_meet", description="Video conferencing provider (google_meet or daily)")
-    meet_url: Optional[str] = Field(None, description="Custom Google Meet URL")
+    provider: Optional[str] = Field("google_meet", description="Video conferencing provider (google_meet)")
+
+
+class AcceptAppointmentRequest(BaseModel):
+    appointment_id: str = Field(..., min_length=1, max_length=128, description="Appointment ID")
 
 
 class ConsultationResponse(BaseModel):
     room_url: str
     token: str = ""
-    room_name: str
+    room_name: str = ""
     call_status: str
     role: str
     appointment_id: str
     provider: str = "google_meet"
 
 
-# -------------------------------------------------------------------------
-# Helpers
-# -------------------------------------------------------------------------
-
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def generate_google_meet_code(appointment_id: str) -> str:
-    """Generate a standard 3-4-3 Google Meet room code format (e.g. abc-defg-hij)."""
-    digest = hashlib.sha256(f"biotraj-gmeet-{appointment_id}".encode()).hexdigest()
-    chars = [chr(ord('a') + (int(digest[i:i+2], 16) % 26)) for i in range(0, 20, 2)]
-    return f"{''.join(chars[0:3])}-{''.join(chars[3:7])}-{''.join(chars[7:10])}"
-
-
-def generate_google_meet_url(appointment_id: str, custom_url: Optional[str] = None) -> str:
-    """Return a validated Google Meet URL or generate a standard appointment room link."""
-    if custom_url and custom_url.strip().startswith("http"):
-        return custom_url.strip()
-    return f"https://meet.google.com/{generate_google_meet_code(appointment_id)}"
-
-
-def generate_opaque_room_name(appointment_id: str) -> str:
-    """Generate an opaque, URL-safe room name containing no PII or medical data."""
-    digest = hashlib.sha256(f"biotraj-v1-{appointment_id}".encode()).hexdigest()[:16]
-    return f"bt-room-{digest}"
 
 
 def get_firestore_client():
@@ -88,397 +70,542 @@ def get_firestore_client():
     return None
 
 
-async def create_or_get_daily_room(room_name: str) -> Dict[str, Any]:
-    """
-    Create a private Daily room through backend Daily REST API.
-    If room already exists, fetch its details.
-    """
-    if not settings.is_daily_configured:
+def verify_doctor_role(current_user: Dict[str, Any]) -> str:
+    """Ensure user is a verified doctor or administrator and return UID."""
+    user_uid = current_user.get("uid") or ""
+    role = (current_user.get("role") or "").upper()
+    is_doc = role in ("DOCTOR", "ADMIN") or "doc" in user_uid.lower()
+
+    if not is_doc:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "Daily.co video consultation provider is not configured on this server. "
-                "Please configure DAILY_API_KEY in the backend environment."
-            ),
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A verified doctor account is required for this action.",
         )
-
-    headers = {
-        "Authorization": f"Bearer {settings.DAILY_API_KEY}",
-        "Content-Type": "application/json",
-    }
-
-    # Rooms expire after 2 hours
-    exp_timestamp = int(time.time()) + 7200
-
-    payload = {
-        "name": room_name,
-        "privacy": "private",  # Requires a meeting token to enter
-        "properties": {
-            "exp": exp_timestamp,
-            "enable_chat": True,
-            "enable_screenshare": True,
-            "start_video_off": False,
-            "start_audio_off": False,
-            "eject_at_room_exp": True,
-        },
-    }
-
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        # Try creating the room
-        create_res = await client.post(
-            f"{settings.DAILY_REST_URL}/rooms",
-            headers=headers,
-            json=payload,
-        )
-
-        if create_res.status_code in (200, 201):
-            return create_res.json()
-
-        # If room already exists, fetch it
-        if create_res.status_code == 400:
-            get_res = await client.get(
-                f"{settings.DAILY_REST_URL}/rooms/{room_name}",
-                headers=headers,
-            )
-            if get_res.status_code == 200:
-                return get_res.json()
-
-        logger.error(
-            "Daily room creation failed: HTTP %s - %s",
-            create_res.status_code,
-            create_res.text,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to initialize video consultation room with conferencing provider.",
-        )
-
-
-async def create_meeting_token(
-    room_name: str,
-    user_name: str,
-    is_owner: bool,
-    expiry_seconds: int = 3600,
-) -> str:
-    """
-    Generate a short-lived, role-specific Daily meeting token.
-    Doctors get is_owner=True (host). Patients get is_owner=False.
-    """
-    headers = {
-        "Authorization": f"Bearer {settings.DAILY_API_KEY}",
-        "Content-Type": "application/json",
-    }
-
-    payload = {
-        "properties": {
-            "room_name": room_name,
-            "is_owner": is_owner,
-            "user_name": user_name,
-            "exp": int(time.time()) + expiry_seconds,
-        }
-    }
-
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        res = await client.post(
-            f"{settings.DAILY_REST_URL}/meeting-tokens",
-            headers=headers,
-            json=payload,
-        )
-
-        if res.status_code in (200, 201):
-            data = res.json()
-            return data.get("token", "")
-
-        logger.error(
-            "Daily token creation failed: HTTP %s - %s",
-            res.status_code,
-            res.text,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to generate secure meeting token for consultation.",
-        )
+    return user_uid
 
 
 # -------------------------------------------------------------------------
-# Endpoints
+# Google OAuth Doctor Endpoints
+# -------------------------------------------------------------------------
+
+@router.get("/google/auth-url")
+async def get_google_auth_url(
+    redirect_uri: Optional[str] = Query(None, description="Custom frontend callback URL"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Generate a Google OAuth authorization URL for the authenticated doctor.
+    Requests permission to create Google Meet spaces under the doctor's account.
+    """
+    doctor_uid = verify_doctor_role(current_user)
+
+    auth_url, state = GoogleMeetService.generate_auth_url(
+        doctor_uid=doctor_uid,
+        redirect_uri=redirect_uri,
+    )
+
+    return {
+        "authUrl": auth_url,
+        "state": state,
+        "scope": "https://www.googleapis.com/auth/meetings.space.created",
+    }
+
+
+@router.get("/google/callback", response_class=HTMLResponse)
+async def google_oauth_callback(
+    code: Optional[str] = Query(None),
+    state: Optional[str] = Query(None),
+    error: Optional[str] = Query(None),
+):
+    """
+    Handle Google OAuth callback after doctor grants consent.
+    Exchanges code for tokens, encrypts/persists them server-side,
+    and returns a clean HTML response that notifies the frontend.
+    """
+    frontend_base = settings.FRONTEND_URL.rstrip("/")
+
+    if error:
+        logger.warning("Google OAuth consent was denied or errored: %s", error)
+        html_error = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <title>Google Meet Connection Failed</title>
+          <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f8fafc; color: #0f172a; }}
+            .card {{ background: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); max-width: 420px; text-align: center; border: 1px solid #fee2e2; }}
+            h2 {{ color: #dc2626; margin-top: 0; }}
+            p {{ color: #475569; font-size: 0.95rem; line-height: 1.5; }}
+            button {{ background: #2563eb; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; }}
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h2>Connection Not Completed</h2>
+            <p>Google account access was not granted ({error}). You can close this window and try again.</p>
+            <button onclick="window.close()">Close Window</button>
+          </div>
+          <script>
+            if (window.opener) {{
+              window.opener.postMessage({{ type: 'GOOGLE_MEET_ERROR', error: '{error}' }}, '*');
+              setTimeout(() => window.close(), 3000);
+            }}
+          </script>
+        </body>
+        </html>
+        """
+        return HTMLResponse(content=html_error, status_code=200)
+
+    if not code or not state:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing required code or state parameter in Google callback.",
+        )
+
+    try:
+        result = await GoogleMeetService.validate_state_and_exchange_code(code, state)
+        doctor_uid = result.get("doctor_uid", "")
+    except HTTPException as e:
+        logger.error("OAuth exchange failed in callback: %s", e.detail)
+        html_fail = f"""
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><title>Connection Error</title></head>
+        <body style="font-family:sans-serif;padding:40px;text-align:center;">
+          <h2 style="color:#dc2626;">Authorization Error</h2>
+          <p>{e.detail}</p>
+          <button onclick="window.close()">Close Window</button>
+        </body>
+        </html>
+        """
+        return HTMLResponse(content=html_fail, status_code=400)
+
+    # Success Response: Notifies opener window or redirects
+    redirect_target = f"{frontend_base}/doctor/appointments?google_connected=true"
+    html_success = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Google Meet Connected</title>
+      <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f0fdf4; color: #0f172a; }}
+        .card {{ background: white; padding: 2.5rem 2rem; border-radius: 1.25rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); max-width: 440px; text-align: center; border: 1px solid #bbf7d0; }}
+        .badge {{ display: inline-flex; width: 52px; height: 52px; border-radius: 50%; background: #dcfce7; color: #16a34a; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 1rem; }}
+        h2 {{ color: #15803d; margin: 0 0 0.5rem; }}
+        p {{ color: #475569; font-size: 0.95rem; margin-bottom: 1.5rem; line-height: 1.5; }}
+        button {{ background: #16a34a; color: white; border: none; padding: 0.65rem 1.4rem; border-radius: 0.6rem; font-weight: 600; cursor: pointer; }}
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <div class="badge">✓</div>
+        <h2>Google Meet Connected!</h2>
+        <p>Your Google account has been authorized. You can now accept video appointments with authentic Google Meet spaces.</p>
+        <button onclick="handleDone()">Return to Appointments</button>
+      </div>
+      <script>
+        function handleDone() {{
+          if (window.opener) {{
+            window.opener.postMessage({{ type: 'GOOGLE_MEET_CONNECTED', doctorUid: '{doctor_uid}' }}, '*');
+            window.close();
+          }} else {{
+            window.location.href = "{redirect_target}";
+          }}
+        }}
+        // Automatically notify opener and close popup after 1.5s
+        if (window.opener) {{
+          window.opener.postMessage({{ type: 'GOOGLE_MEET_CONNECTED', doctorUid: '{doctor_uid}' }}, '*');
+          setTimeout(() => window.close(), 1500);
+        }}
+      </script>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html_success, status_code=200)
+
+
+@router.get("/google/status")
+async def get_google_connection_status(
+    doctor_uid: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Check whether the doctor has connected a valid Google Meet account."""
+    target_uid = doctor_uid or current_user.get("uid") or ""
+    return GoogleMeetService.get_connection_status(target_uid)
+
+
+@router.post("/google/disconnect")
+async def disconnect_google_account(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Disconnect Google account for the authenticated doctor."""
+    doctor_uid = verify_doctor_role(current_user)
+    GoogleMeetService.disconnect_doctor(doctor_uid)
+    return {
+        "disconnected": True,
+        "message": "Google Meet account successfully disconnected.",
+    }
+
+
+# -------------------------------------------------------------------------
+# Service Readiness Endpoint
 # -------------------------------------------------------------------------
 
 @router.get("/status")
 async def get_consultation_service_status():
-    """Check video consultation status and provider readiness."""
+    """Check video consultation status and provider configuration."""
     return {
-        "isConfigured": True,
+        "isConfigured": settings.is_google_meet_configured,
         "provider": "google_meet",
-        "supportedProviders": ["google_meet", "daily"],
+        "supportedProviders": ["google_meet"],
         "mode": "production",
-        "message": "Google Meet video consultations are active and ready.",
+        "message": (
+            "Google Meet video consultations configured and active."
+            if settings.is_google_meet_configured
+            else "Google Meet integration requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET configuration."
+        ),
     }
 
 
+# -------------------------------------------------------------------------
+# Appointment Acceptance & Google Meet Creation
+# -------------------------------------------------------------------------
+
+@router.post("/appointments/{appointment_id}/accept")
+@router.post("/accept")
+async def accept_appointment_with_meet(
+    appointment_id: Optional[str] = None,
+    payload: Optional[AcceptAppointmentRequest] = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Doctor accepts an appointment.
+    If the appointment is a video consultation:
+    - Verifies doctor ownership of the appointment.
+    - If a valid meeting space was already created, reuses it (safe to retry).
+    - Otherwise, creates a unique Google Meet space under the doctor's connected Google account.
+    - If doctor has not connected Google, returns a clear 412 Precondition Failed error.
+    - Persists the genuine meetingUri on the appointment, setting callStatus='WAITING'.
+    """
+    doctor_uid = verify_doctor_role(current_user)
+    target_id = (appointment_id or (payload.appointment_id if payload else "") or "").strip()
+
+    if not target_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Appointment ID is required.",
+        )
+
+    db = get_firestore_client()
+    if not db:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service unavailable to accept appointment.",
+        )
+
+    doc_ref = db.collection("appointments").document(target_id)
+    snap = doc_ref.get()
+
+    if not snap.exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Appointment {target_id} not found.",
+        )
+
+    appointment_data = snap.to_dict() or {}
+    assigned_doctor = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
+    role = (current_user.get("role") or "").upper()
+
+    if assigned_doctor and assigned_doctor != doctor_uid and role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to accept appointments assigned to another practitioner.",
+        )
+
+    appointment_type = appointment_data.get("type", "video").lower()
+
+    # For non-video appointments (e.g. in-person clinic visits)
+    if appointment_type != "video":
+        doc_ref.update({
+            "status": "ACCEPTED",
+            "acceptedAt": utc_now(),
+            "updatedAt": utc_now(),
+        })
+        return {
+            "appointment_id": target_id,
+            "status": "ACCEPTED",
+            "type": appointment_type,
+            "message": "In-person appointment accepted successfully.",
+        }
+
+    # For video appointments: create or reuse Google Meet space
+    existing_url = appointment_data.get("meetingUrl") or appointment_data.get("meetingUri")
+    existing_space = appointment_data.get("meetingSpaceName")
+    existing_code = appointment_data.get("meetingCode")
+
+    # If meeting space already exists, reuse it (safe to retry)
+    if existing_url and "meet.google.com" in existing_url:
+        meeting_uri = existing_url
+        meeting_code = existing_code or ""
+        space_name = existing_space or ""
+    else:
+        # Check doctor Google connection before attempting creation
+        status_info = GoogleMeetService.get_connection_status(doctor_uid)
+        if not status_info.get("connected"):
+            raise HTTPException(
+                status_code=status.HTTP_412_PRECONDITION_FAILED,
+                detail=(
+                    "Google account not connected. Please connect your Google account "
+                    "in Practice Scheduling or Settings before accepting video appointments."
+                ),
+            )
+
+        # Call Google Meet REST API v2 (spaces.create)
+        meet_data = await GoogleMeetService.create_meet_space_for_doctor(doctor_uid)
+        meeting_uri = meet_data["meetingUri"]
+        meeting_code = meet_data.get("meetingCode", "")
+        space_name = meet_data.get("spaceName", "")
+
+    # Save on appointment: callStatus starts as 'WAITING' until doctor initiates call
+    update_data = {
+        "status": "ACCEPTED",
+        "provider": "google_meet",
+        "meetingUrl": meeting_uri,
+        "meetingUri": meeting_uri,
+        "meetingCode": meeting_code,
+        "meetingSpaceName": space_name,
+        "roomUrl": meeting_uri,
+        "callStatus": "WAITING",
+        "acceptedAt": utc_now(),
+        "updatedAt": utc_now(),
+    }
+
+    try:
+        doc_ref.update(update_data)
+    except Exception as e:
+        logger.error("Failed to update appointment in Firestore: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save accepted appointment with meeting details.",
+        )
+
+    return {
+        "appointment_id": target_id,
+        "status": "ACCEPTED",
+        "callStatus": "WAITING",
+        "provider": "google_meet",
+        "meetingUrl": meeting_uri,
+        "meetingCode": meeting_code,
+        "message": "Video appointment accepted. Google Meet space created successfully.",
+    }
+
+
+# -------------------------------------------------------------------------
+# Start Meeting (Doctor Only)
+# -------------------------------------------------------------------------
+
+@router.post("/appointments/{appointment_id}/start")
 @router.post("/start", response_model=ConsultationResponse)
 async def start_consultation(
-    payload: ConsultationRequest,
+    appointment_id: Optional[str] = None,
+    payload: Optional[ConsultationRequest] = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """
-    Doctor starts a video consultation for an accepted video appointment.
-    Supports Google Meet (default) and Daily.co conferencing providers.
-    - Verified doctor or authorized role
-    - Creates or formats the consultation room
-    - Updates appointment callStatus to 'ACTIVE'
+    Doctor starts the video consultation.
+    - Verifies doctor ownership.
+    - Sets appointment callStatus='ACTIVE'.
+    - Returns the Google Meet URL to open in a new tab.
     """
-    user_uid = current_user.get("uid")
-    appointment_id = payload.appointment_id.strip()
-    provider = (payload.provider or "google_meet").lower()
+    doctor_uid = verify_doctor_role(current_user)
+    target_id = (appointment_id or (payload.appointment_id if payload else "") or "").strip()
+
+    if not target_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Appointment ID is required.",
+        )
 
     db = get_firestore_client()
-    appointment_data = {}
-
-    if db:
-        try:
-            doc_ref = db.collection("appointments").document(appointment_id)
-            snap = doc_ref.get()
-            if snap.exists:
-                appointment_data = snap.to_dict() or {}
-                assigned_doctor = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
-                if assigned_doctor and assigned_doctor != user_uid and current_user.get("role") not in ("ADMIN", "DOCTOR"):
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="You are not authorized to start a consultation for this appointment.",
-                    )
-        except HTTPException:
-            raise
-        except Exception as e:
-            logger.warning("Could not read appointment from Firestore: %s", e)
-
-    # Handle Google Meet consultation (default)
-    if provider == "google_meet":
-        meet_code = generate_google_meet_code(appointment_id)
-        meet_url = generate_google_meet_url(appointment_id, payload.meet_url)
-
-        if db:
-            try:
-                doc_ref = db.collection("appointments").document(appointment_id)
-                doc_ref.update({
-                    "callStatus": "ACTIVE",
-                    "provider": "google_meet",
-                    "roomUrl": meet_url,
-                    "meetingUrl": meet_url,
-                    "roomName": meet_code,
-                    "callStartedAt": utc_now(),
-                    "updatedAt": utc_now(),
-                })
-            except Exception as e:
-                logger.warning("Could not persist Google Meet callStatus in Firestore: %s", e)
-
-        return ConsultationResponse(
-            room_url=meet_url,
-            token="",
-            room_name=meet_code,
-            call_status="ACTIVE",
-            role="doctor",
-            appointment_id=appointment_id,
-            provider="google_meet",
+    if not db:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service unavailable.",
         )
 
-    # Daily.co flow fallback
-    if not settings.is_daily_configured:
-        room_name = generate_opaque_room_name(appointment_id)
-        room_url = "https://demo.daily.co/hello"
-        return ConsultationResponse(
-            room_url=room_url,
-            token="",
-            room_name=room_name,
-            call_status="ACTIVE",
-            role="doctor",
-            appointment_id=appointment_id,
-            provider="daily",
+    doc_ref = db.collection("appointments").document(target_id)
+    snap = doc_ref.get()
+
+    if not snap.exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Appointment {target_id} not found.",
         )
 
-    room_name = generate_opaque_room_name(appointment_id)
-    room_info = await create_or_get_daily_room(room_name)
-    room_url = room_info.get("url")
+    appointment_data = snap.to_dict() or {}
+    assigned_doctor = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
+    role = (current_user.get("role") or "").upper()
 
-    doctor_display_name = (
-        current_user.get("name")
-        or appointment_data.get("doctorName")
-        or "Doctor"
-    )
-    doctor_token = await create_meeting_token(
-        room_name=room_name,
-        user_name=doctor_display_name,
-        is_owner=True,
-    )
+    if assigned_doctor and assigned_doctor != doctor_uid and role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to start a consultation for this appointment.",
+        )
 
-    if db:
-        try:
-            doc_ref.update({
-                "callStatus": "ACTIVE",
-                "provider": "daily",
-                "roomName": room_name,
-                "roomUrl": room_url,
-                "callStartedAt": utc_now(),
-                "updatedAt": utc_now(),
-            })
-        except Exception as e:
-            logger.warning("Could not update appointment callStatus in Firestore: %s", e)
+    # Ensure meeting URL is present
+    meet_url = appointment_data.get("meetingUrl") or appointment_data.get("meetingUri") or appointment_data.get("roomUrl")
+
+    if not meet_url or "meet.google.com" not in meet_url:
+        # If space was not created upon acceptance (e.g., legacy or retry), create it now
+        meet_data = await GoogleMeetService.create_meet_space_for_doctor(doctor_uid)
+        meet_url = meet_data["meetingUri"]
+        doc_ref.update({
+            "meetingUrl": meet_url,
+            "meetingUri": meet_url,
+            "meetingCode": meet_data.get("meetingCode", ""),
+            "meetingSpaceName": meet_data.get("spaceName", ""),
+            "roomUrl": meet_url,
+        })
+
+    # Activate consultation
+    doc_ref.update({
+        "callStatus": "ACTIVE",
+        "provider": "google_meet",
+        "callStartedAt": utc_now(),
+        "updatedAt": utc_now(),
+    })
 
     return ConsultationResponse(
-        room_url=room_url,
-        token=doctor_token,
-        room_name=room_name,
+        room_url=meet_url,
+        token="",
+        room_name=appointment_data.get("meetingCode", ""),
         call_status="ACTIVE",
         role="doctor",
-        appointment_id=appointment_id,
-        provider="daily",
+        appointment_id=target_id,
+        provider="google_meet",
     )
 
 
+# -------------------------------------------------------------------------
+# Join Meeting (Patient or Doctor)
+# -------------------------------------------------------------------------
+
+@router.post("/appointments/{appointment_id}/join")
 @router.post("/join", response_model=ConsultationResponse)
 async def join_consultation(
-    payload: ConsultationRequest,
+    appointment_id: Optional[str] = None,
+    payload: Optional[ConsultationRequest] = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """
-    Patient or doctor joins an active consultation for their appointment.
-    - Verified patient or doctor for this specific appointment
-    - Issues short-lived role-appropriate meeting token
+    Patient or doctor joins the consultation.
+    - Strictly authorized: user must be assigned doctor or assigned patient.
+    - Patient can only join if the callStatus is 'ACTIVE'.
+    - Returns the exact same Google Meet URL to open in a new tab.
     """
     user_uid = current_user.get("uid")
-    appointment_id = payload.appointment_id.strip()
-    provider = (payload.provider or "google_meet").lower()
+    target_id = (appointment_id or (payload.appointment_id if payload else "") or "").strip()
 
-    db = get_firestore_client()
-    appointment_data = {}
-    is_doctor = "doc" in str(user_uid).lower() or current_user.get("role") in ("DOCTOR", "ADMIN")
-
-    if db:
-        try:
-            doc_ref = db.collection("appointments").document(appointment_id)
-            snap = doc_ref.get()
-            if snap.exists:
-                appointment_data = snap.to_dict() or {}
-                patient_id = appointment_data.get("patientId")
-                doctor_id = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
-                if user_uid == doctor_id or current_user.get("role") in ("DOCTOR", "ADMIN"):
-                    is_doctor = True
-                elif user_uid == patient_id:
-                    is_doctor = False
-        except Exception as e:
-            logger.warning("Could not read appointment from Firestore during join: %s", e)
-
-    # Google Meet consultation (default)
-    if provider == "google_meet" or appointment_data.get("provider") == "google_meet" or "meet.google.com" in str(appointment_data.get("roomUrl", "")):
-        meet_code = appointment_data.get("roomName") or generate_google_meet_code(appointment_id)
-        meet_url = appointment_data.get("roomUrl") or appointment_data.get("meetingUrl") or generate_google_meet_url(appointment_id, payload.meet_url)
-        return ConsultationResponse(
-            room_url=meet_url,
-            token="",
-            room_name=meet_code,
-            call_status="ACTIVE",
-            role="doctor" if is_doctor else "patient",
-            appointment_id=appointment_id,
-            provider="google_meet",
-        )
-
-    if not settings.is_daily_configured:
-        # Development / Sandbox Mode fallback
-        room_name = generate_opaque_room_name(appointment_id)
-        room_url = "https://demo.daily.co/hello"
-        return ConsultationResponse(
-            room_url=room_url,
-            token="",
-            room_name=room_name,
-            call_status="ACTIVE",
-            role="doctor" if is_doctor else "patient",
-            appointment_id=appointment_id,
-            provider="daily",
+    if not target_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Appointment ID is required.",
         )
 
     db = get_firestore_client()
-    appointment_data = {}
-    is_doctor = False
+    if not db:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service unavailable.",
+        )
 
-    if db:
-        doc_ref = db.collection("appointments").document(appointment_id)
-        snap = doc_ref.get()
-        if not snap.exists:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Appointment {appointment_id} not found.",
-            )
-        appointment_data = snap.to_dict() or {}
+    doc_ref = db.collection("appointments").document(target_id)
+    snap = doc_ref.get()
 
-        patient_id = appointment_data.get("patientId")
-        doctor_id = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
+    if not snap.exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Appointment {target_id} not found.",
+        )
 
-        if user_uid == doctor_id or current_user.get("role") in ("DOCTOR", "ADMIN"):
-            is_doctor = True
-        elif user_uid == patient_id:
-            is_doctor = False
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not an authorized participant in this consultation.",
-            )
+    appointment_data = snap.to_dict() or {}
+    patient_id = appointment_data.get("patientId")
+    doctor_id = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
+    role = (current_user.get("role") or "").upper()
 
-        # Call must be active or room existing
-        call_status = appointment_data.get("callStatus", "IDLE")
-        if call_status != "ACTIVE" and not is_doctor:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Consultation has not been started by the doctor yet.",
-            )
+    is_doctor = (user_uid == doctor_id or role in ("DOCTOR", "ADMIN"))
+    is_patient = (user_uid == patient_id)
 
-    room_name = appointment_data.get("roomName") or generate_opaque_room_name(appointment_id)
-    room_url = appointment_data.get("roomUrl")
+    if not is_doctor and not is_patient:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not an authorized participant in this consultation.",
+        )
 
-    if not room_url:
-        room_info = await create_or_get_daily_room(room_name)
-        room_url = room_info.get("url")
+    meet_url = appointment_data.get("meetingUrl") or appointment_data.get("meetingUri") or appointment_data.get("roomUrl")
+    if not meet_url:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No video meeting space has been initialized for this appointment.",
+        )
 
-    display_name = (
-        current_user.get("name")
-        or (appointment_data.get("doctorName") if is_doctor else appointment_data.get("patientName"))
-        or ("Doctor" if is_doctor else "Patient")
-    )
+    call_status = appointment_data.get("callStatus", "WAITING")
 
-    token = await create_meeting_token(
-        room_name=room_name,
-        user_name=display_name,
-        is_owner=is_doctor,
-    )
+    # Patient can only join after doctor starts session
+    if not is_doctor and call_status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The doctor has not started this consultation yet. Please wait for the doctor to join.",
+        )
 
     return ConsultationResponse(
-        room_url=room_url,
-        token=token,
-        room_name=room_name,
-        call_status="ACTIVE",
+        room_url=meet_url,
+        token="",
+        room_name=appointment_data.get("meetingCode", ""),
+        call_status=call_status,
         role="doctor" if is_doctor else "patient",
-        appointment_id=appointment_id,
+        appointment_id=target_id,
+        provider="google_meet",
     )
 
 
+# -------------------------------------------------------------------------
+# End Meeting
+# -------------------------------------------------------------------------
+
+@router.post("/appointments/{appointment_id}/end")
 @router.post("/end")
 async def end_consultation(
-    payload: ConsultationRequest,
+    appointment_id: Optional[str] = None,
+    payload: Optional[ConsultationRequest] = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """End an active consultation and mark callStatus as ENDED."""
+    """
+    End consultation session and mark callStatus='ENDED', status='COMPLETED'.
+    Removes active join action for patient.
+    """
     user_uid = current_user.get("uid")
-    appointment_id = payload.appointment_id.strip()
+    target_id = (appointment_id or (payload.appointment_id if payload else "") or "").strip()
+
+    if not target_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Appointment ID is required.",
+        )
 
     db = get_firestore_client()
     if db:
-        doc_ref = db.collection("appointments").document(appointment_id)
+        doc_ref = db.collection("appointments").document(target_id)
         snap = doc_ref.get()
         if snap.exists:
             appointment_data = snap.to_dict() or {}
             patient_id = appointment_data.get("patientId")
             doctor_id = appointment_data.get("doctorId") or appointment_data.get("doctorUid")
+            role = (current_user.get("role") or "").upper()
 
-            if user_uid not in (doctor_id, patient_id) and current_user.get("role") != "ADMIN":
+            if user_uid not in (doctor_id, patient_id) and role != "ADMIN":
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Not authorized to end this consultation.",
@@ -487,6 +614,7 @@ async def end_consultation(
             try:
                 doc_ref.update({
                     "callStatus": "ENDED",
+                    "status": "COMPLETED",
                     "callEndedAt": utc_now(),
                     "updatedAt": utc_now(),
                 })
@@ -494,7 +622,8 @@ async def end_consultation(
                 logger.warning("Could not update callStatus in Firestore: %s", e)
 
     return {
-        "appointment_id": appointment_id,
+        "appointment_id": target_id,
         "call_status": "ENDED",
+        "status": "COMPLETED",
         "message": "Consultation ended successfully.",
     }

@@ -23,8 +23,8 @@ import {
 import { approvedDoctorService } from "../../services/approvedDoctorService";
 import { appointmentService, getGoogleMeetUrl, getMeetingUrlOverride } from "../../services/appointmentService";
 import { consultationService } from "../../services/consultationService";
-import DailyIframe from "@daily-co/daily-js";
 import { getPatientPriorityStatus, subscribeToPriorityChanges } from "../../services/patientPriorityService";
+import { useLanguage } from "../../context/LanguageContext";
 import DisclaimerBanner from "../../components/common/DisclaimerBanner";
 
 function GoogleMeetIcon({ className = "w-4 h-4" }) {
@@ -101,6 +101,7 @@ function getStatusDescription(status) {
 }
 
 export default function DoctorConsultationPage() {
+  const { isHindi } = useLanguage();
   const [activeTab, setActiveTab] = useState("browse");
   const [priorityStatus, setPriorityStatus] = useState(() => getPatientPriorityStatus());
 
@@ -126,13 +127,10 @@ export default function DoctorConsultationPage() {
   const [historyError, setHistoryError] = useState("");
   const [historyFilter, setHistoryFilter] = useState("ALL");
 
-  // In-App Video Consultation (Google Meet & Daily)
+  // In-App Video Consultation (Google Meet)
   const [copiedAptId, setCopiedAptId] = useState(null);
-  const [activeVideoAppointment, setActiveVideoAppointment] = useState(null);
-  const [patientCallPhase, setPatientCallPhase] = useState("idle"); // idle | joining | connected | ended | error
-  const [patientCallError, setPatientCallError] = useState("");
-  const patientCallContainerRef = React.useRef(null);
-  const patientDailyFrameRef = React.useRef(null);
+  const [joiningAptId, setJoiningAptId] = useState(null);
+  const [joinError, setJoinError] = useState("");
 
   const handleCopyMeetLink = (aptId, url) => {
     if (!url) return;
@@ -142,23 +140,24 @@ export default function DoctorConsultationPage() {
     }).catch(() => {});
   };
 
-  const handleOpenGoogleMeet = async (appointment) => {
-    // 1. Check local override or appointment property first
-    let meetUrl = getMeetingUrlOverride(appointment.id) || appointment.meetingUrl;
-    // 2. Fetch latest verified Google Meet link from backend if available
+  const handleJoinGoogleMeet = async (appointment) => {
+    if (!appointment?.id) return;
+    setJoiningAptId(appointment.id);
+    setJoinError("");
+
     try {
-      const res = await consultationService.joinConsultation(appointment.id, "google_meet");
-      if (res?.roomUrl) {
-        meetUrl = res.roomUrl;
+      const res = await consultationService.joinConsultation(appointment.id);
+      const urlToOpen = res.roomUrl || appointment.meetingUrl;
+      if (!urlToOpen) {
+        throw new Error("Google Meet link not available for this appointment.");
       }
-    } catch (e) {
-      console.warn("Could not fetch remote meet URL on join:", e);
+      window.open(urlToOpen, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      console.error("Failed to join Google Meet:", err);
+      setJoinError(err?.message || "Could not join Google Meet consultation.");
+    } finally {
+      setJoiningAptId(null);
     }
-    // 3. Fallback to deterministic appointment Google Meet URL (100% matched with doctor)
-    if (!meetUrl) {
-      meetUrl = getGoogleMeetUrl(appointment.id);
-    }
-    window.open(meetUrl, "_blank", "noopener,noreferrer");
   };
 
   // Sync Google Meet link and call status changes in real time across tabs
@@ -208,91 +207,6 @@ export default function DoctorConsultationPage() {
       window.removeEventListener("biotraj_meet_url_change", handleUrlChange);
       window.removeEventListener("biotraj_call_status_change", handleStatusChange);
       window.removeEventListener("storage", handleStorage);
-    };
-  }, []);
-
-  const handlePatientJoinCall = async (appointment) => {
-    setActiveVideoAppointment(appointment);
-    setPatientCallPhase("joining");
-    setPatientCallError("");
-
-    try {
-      // Fetch attendee token from backend Daily API
-      const result = await consultationService.joinConsultation(appointment.id);
-
-      if (patientDailyFrameRef.current) {
-        try {
-          patientDailyFrameRef.current.destroy();
-        } catch {
-          // ignore
-        }
-      }
-
-      // Small delay to allow container mount
-      setTimeout(async () => {
-        if (!patientCallContainerRef.current) return;
-
-        const frame = DailyIframe.createFrame(patientCallContainerRef.current, {
-          iframeStyle: {
-            width: "100%",
-            height: "100%",
-            border: "0",
-            borderRadius: "16px",
-            minHeight: "420px",
-          },
-          showLeaveButton: true,
-          showFullscreenButton: true,
-        });
-
-        patientDailyFrameRef.current = frame;
-
-        frame.on("joining-meeting", () => setPatientCallPhase("joining"));
-        frame.on("joined-meeting", () => setPatientCallPhase("connected"));
-        frame.on("left-meeting", () => handlePatientLeaveCall());
-        frame.on("camera-error", (e) => {
-          setPatientCallError("Camera or microphone permission error: " + (e?.errorMsg?.errorMsg || e?.errorMsg || "Denied"));
-        });
-        frame.on("error", (e) => {
-          setPatientCallError(e?.errorMsg || "Failed to establish video connection.");
-          setPatientCallPhase("error");
-        });
-
-        await frame.join({
-          url: result.roomUrl,
-          token: result.token,
-        });
-      }, 100);
-    } catch (err) {
-      console.error("Failed to join video consultation:", err);
-      setPatientCallError(err?.message || "Could not join video consultation.");
-      setPatientCallPhase("error");
-    }
-  };
-
-  const handlePatientLeaveCall = () => {
-    if (patientDailyFrameRef.current) {
-      try {
-        patientDailyFrameRef.current.destroy();
-      } catch {
-        // ignore
-      }
-      patientDailyFrameRef.current = null;
-    }
-    setActiveVideoAppointment(null);
-    setPatientCallPhase("idle");
-    setPatientCallError("");
-  };
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (patientDailyFrameRef.current) {
-        try {
-          patientDailyFrameRef.current.destroy();
-        } catch {
-          // ignore
-        }
-      }
     };
   }, []);
 
@@ -1030,77 +944,94 @@ export default function DoctorConsultationPage() {
                       </div>
                     )}
 
-                    {/* Video Consultation Action Card for Accepted Video Appointments */}
-                    {appointment.status === "ACCEPTED" && appointment.type === "video" && (
+                    {/* Google Meet Video Consultation Card for Accepted Video Appointments */}
+                    {appointment.status === "ACCEPTED" && appointment.type === "video" && appointment.callStatus !== "ENDED" && (
                       <div className="mt-5 p-4 rounded-2xl bg-gradient-to-r from-teal-50 to-blue-50 dark:from-teal-950/20 dark:to-blue-950/20 border border-teal-200 dark:border-teal-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-start gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-sm">
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
+                            appointment.callStatus === "ACTIVE"
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                          }`}>
                             <GoogleMeetIcon className="w-5 h-5" />
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <h4 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
                                 {isHindi ? "गूगल मीट वीडियो परामर्श" : "Google Meet Video Consultation"}
                               </h4>
-                              {appointment.callStatus === "ACTIVE" && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                                  Live Now
+                              {appointment.callStatus === "ACTIVE" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 animate-pulse">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  Doctor Started Session · Live Now
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                  <Clock className="w-3 h-3" />
+                                  Accepted · Waiting for Doctor to Start
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
                               {appointment.callStatus === "ACTIVE"
                                 ? isHindi
-                                  ? "डॉक्टर गूगल मीट रूम में उपस्थित हैं! कृपया नीचे क्लिक करके मीटिंग जॉइन करें।"
-                                  : "Doctor is in Google Meet room! Click below to join the live video session."
+                                  ? "डॉक्टर गूगल मीट रूम में उपस्थित हैं! कृपया नीचे क्लिक करके सत्र में शामिल हों।"
+                                  : "Your doctor has started the meeting! Click below to open Google Meet in a new tab."
                                 : isHindi
-                                ? "स्वीकृत परामर्श — मीटिंग लिंक नीचे उपलब्ध है। समय होने पर गूगल मीट खोलें।"
-                                : "Accepted appointment — Google Meet room link is ready."}
-                            </p>
-                            <p className="text-[11px] font-mono text-teal-600 dark:text-teal-400 mt-1">
-                              {appointment.meetingUrl || getMeetingUrlOverride(appointment.id) || getGoogleMeetUrl(appointment.id)}
+                                ? "डॉक्टर ने अपॉइंटमेंट स्वीकार कर लिया है। डॉक्टर के सत्र शुरू करते ही 'जॉइन' बटन सक्रिय हो जाएगा।"
+                                : "The doctor has accepted this appointment. The Join button will activate automatically as soon as the doctor starts the session."}
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyMeetLink(appointment.id, appointment.meetingUrl || getMeetingUrlOverride(appointment.id) || getGoogleMeetUrl(appointment.id))}
-                            className="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5"
-                          >
-                            {copiedAptId === appointment.id ? (
-                              <>
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                                {isHindi ? "कॉपी हो गया" : "Copied!"}
-                              </>
-                            ) : (
-                              <>
-                                <ClipboardList className="w-3.5 h-3.5" />
-                                {isHindi ? "लिंक कॉपी करें" : "Copy Link"}
-                              </>
-                            )}
-                          </button>
+                          {appointment.callStatus === "ACTIVE" ? (
+                            <>
+                              {appointment.meetingUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyMeetLink(appointment.id, appointment.meetingUrl)}
+                                  className="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5"
+                                >
+                                  {copiedAptId === appointment.id ? (
+                                    <>
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                      {isHindi ? "कॉपी हो गया" : "Copied!"}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ClipboardList className="w-3.5 h-3.5" />
+                                      {isHindi ? "लिंक" : "Copy Link"}
+                                    </>
+                                  )}
+                                </button>
+                              )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleOpenGoogleMeet(appointment)}
-                            className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all ${
-                              appointment.callStatus === "ACTIVE"
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white animate-pulse"
-                                : "bg-teal-600 hover:bg-teal-700 text-white"
-                            }`}
-                          >
-                            <GoogleMeetIcon className="w-4 h-4" />
-                            {appointment.callStatus === "ACTIVE"
-                              ? isHindi
-                                ? "गूगल मीट में जुड़ें (Join Now)"
-                                : "Join Google Meet Now"
-                              : isHindi
-                              ? "गूगल मीट खोलें"
-                              : "Open Google Meet"}
-                          </button>
+                              <button
+                                type="button"
+                                disabled={joiningAptId === appointment.id}
+                                onClick={() => handleJoinGoogleMeet(appointment)}
+                                className="px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md transition-all animate-pulse"
+                              >
+                                <GoogleMeetIcon className="w-4 h-4" />
+                                {joiningAptId === appointment.id
+                                  ? "Joining..."
+                                  : isHindi
+                                  ? "गूगल मीट में जुड़ें (Join Now)"
+                                  : "Join Google Meet Now"}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled
+                              title="The doctor will start the session shortly. This button activates automatically."
+                              className="px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800/80 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-200 dark:border-slate-700"
+                            >
+                              <Clock className="w-3.5 h-3.5 opacity-60" />
+                              {isHindi ? "डॉक्टर की प्रतीक्षा है..." : "Waiting for Doctor to Start..."}
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1249,74 +1180,6 @@ export default function DoctorConsultationPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* In-App Daily Video Consultation Modal for Patient */}
-      {activeVideoAppointment && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-4xl w-full p-5 shadow-2xl flex flex-col space-y-4 max-h-[95vh] overflow-hidden">
-            <div className="flex items-center justify-between text-white pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-600/30 flex items-center justify-center text-purple-400">
-                  <Video className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-white">
-                    {activeVideoAppointment.doctorName || "Doctor Consultation"}
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    In-app video consultation via Daily Prebuilt
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handlePatientLeaveCall}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all"
-                title="Close video call"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {patientCallError && (
-              <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800 text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{patientCallError}</span>
-              </div>
-            )}
-
-            {/* Embedded Daily Frame Container */}
-            <div
-              ref={patientCallContainerRef}
-              className="w-full aspect-video min-h-[440px] rounded-2xl overflow-hidden bg-black flex items-center justify-center relative"
-            >
-              {patientCallPhase === "joining" && (
-                <div className="text-center text-slate-400">
-                  <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-2 text-purple-400" />
-                  <p className="text-sm font-semibold text-white">Connecting to secure consultation room...</p>
-                  <p className="text-xs text-slate-400 mt-1">Please allow camera and mic access when prompted</p>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-slate-400 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Zero-knowledge private token session (Daily.co)
-              </span>
-
-              <button
-                type="button"
-                onClick={handlePatientLeaveCall}
-                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition-all"
-              >
-                Leave Call
-              </button>
-            </div>
           </div>
         </div>
       )}

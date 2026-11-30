@@ -71,8 +71,8 @@ export function getDemoAppointments(doctorUid, doctorName = "Dr. Sarah Mitchell"
       type: "video",
       status: "ACCEPTED",
       provider: "google_meet",
-      meetingUrl: getGoogleMeetUrl("apt-video-alex"),
-      callStatus: getCallStatusOverride("apt-video-alex") || "IDLE",
+      meetingUrl: getMeetingUrlOverride("apt-video-alex") || "",
+      callStatus: getCallStatusOverride("apt-video-alex") || "WAITING",
       reason: "Post-chemotherapy secondary hypertension follow-up & morning BP spike review.",
     },
     {
@@ -86,8 +86,8 @@ export function getDemoAppointments(doctorUid, doctorName = "Dr. Sarah Mitchell"
       type: "video",
       status: "ACCEPTED",
       provider: "google_meet",
-      meetingUrl: getGoogleMeetUrl("apt-video-elena"),
-      callStatus: getCallStatusOverride("apt-video-elena") || "IDLE",
+      meetingUrl: getMeetingUrlOverride("apt-video-elena") || "",
+      callStatus: getCallStatusOverride("apt-video-elena") || "WAITING",
       reason: "Persistent post-viral fatigue, iron saturation trajectory & afternoon brain fog consultation.",
     },
     {
@@ -101,7 +101,7 @@ export function getDemoAppointments(doctorUid, doctorName = "Dr. Sarah Mitchell"
       type: "video",
       status: "PENDING",
       provider: "google_meet",
-      meetingUrl: getGoogleMeetUrl("apt-pending-rahul"),
+      meetingUrl: "",
       callStatus: "IDLE",
       reason: "Occasional morning occipital headache, mild stress from work, home BP logging review.",
     },
@@ -168,24 +168,18 @@ export function setMeetingUrlOverride(appointmentId, url) {
   }
 }
 
-export function generateGoogleMeetCode(appointmentId) {
-  let hash = 0;
-  const str = `biotraj-gmeet-${appointmentId || "consultation"}`;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash << 5) - hash + str.charCodeAt(i);
-    hash |= 0;
-  }
-  const pos = Math.abs(hash).toString(36).padEnd(10, "abcde").slice(0, 10);
-  return `${pos.slice(0, 3)}-${pos.slice(3, 7)}-${pos.slice(7, 10)}`;
-}
-
-export function getGoogleMeetUrl(appointmentId, customUrl = null) {
+export function getGoogleMeetUrl(appointment, customUrl = null) {
   if (customUrl && typeof customUrl === "string" && customUrl.trim().startsWith("http")) {
     return customUrl.trim();
   }
-  const override = getMeetingUrlOverride(appointmentId);
+  if (!appointment) return "";
+  const aptId = typeof appointment === "object" ? appointment.id : appointment;
+  const override = getMeetingUrlOverride(aptId);
   if (override) return override;
-  return `https://meet.google.com/${generateGoogleMeetCode(appointmentId)}`;
+  if (typeof appointment === "object") {
+    return appointment.meetingUrl || appointment.meetingUri || appointment.roomUrl || "";
+  }
+  return "";
 }
 
 function sortAppointments(appointments = []) {
