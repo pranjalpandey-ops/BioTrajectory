@@ -211,13 +211,21 @@ app.include_router(triage_router)
 # Wrap the complete FastAPI application so CORS headers
 # are also applied to error responses.
 
+cors_origins = list({
+    settings.FRONTEND_URL,
+    "https://p1-bio-trajectory-nu.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+} | set(settings.ALLOWED_ORIGINS))
+
 app = CORSMiddleware(
     app=app,
-    allow_origins=[
-        "https://p1-bio-trajectory-nu.vercel.app",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=cors_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
