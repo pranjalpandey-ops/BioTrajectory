@@ -58,7 +58,7 @@ export default function AdminDashboardLayout() {
     { label: t('admin.userAccounts', {}, 'User Accounts'), path: '/admin/users', icon: Users },
     { label: t('admin.doctorVerification', {}, 'Doctor Verification'), path: '/admin/verification', icon: Shield },
     { label: t('admin.patientManagement', {}, 'Patient Management'), path: '/admin/patients', icon: Users },
-    { label: isHindi ? 'मरीज मेडिकल रिकॉर्ड्स' : 'Medical Records', path: '/admin/medical-records', icon: FolderHeart },
+    { label: t('records.categories.all', {}, 'Medical Records'), path: '/admin/medical-records', icon: FolderHeart },
     { label: t('admin.userReports', {}, 'User Reports'), path: '/admin/reports', icon: AlertCircle },
     { label: t('admin.systemStats', {}, 'System Stats'), path: '/admin/analytics', icon: BarChart3 },
     { label: t('admin.userFeedback', {}, 'User Feedback'), path: '/admin/feedback', icon: MessageSquare }
@@ -247,11 +247,11 @@ export default function AdminDashboardLayout() {
                   ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300 shadow-xs'
                   : 'bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
               }`}
-              title={isHindi ? 'रोग गाइड' : 'Disease Guide'}
+              title={t('admin.diseaseGuide', {}, 'Disease Guide')}
             >
               <BookOpen className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <span className="hidden sm:inline">
-                {isHindi ? 'रोग गाइड' : 'Disease Guide'}
+                {t('admin.diseaseGuide', {}, 'Disease Guide')}
               </span>
             </Link>
 
@@ -263,11 +263,11 @@ export default function AdminDashboardLayout() {
                   ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300 shadow-xs'
                   : 'bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
               }`}
-              title={isHindi ? 'लेख एवं सामग्री' : 'Articles & Content'}
+              title={t('admin.articlesGuides', {}, 'Articles & Content')}
             >
               <FileCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <span className="hidden md:inline">
-                {isHindi ? 'लेख एवं सामग्री' : 'Articles & Content'}
+                {t('admin.articlesGuides', {}, 'Articles & Content')}
               </span>
             </Link>
 
@@ -279,11 +279,11 @@ export default function AdminDashboardLayout() {
                   ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300 shadow-xs'
                   : 'bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
               }`}
-              title={isHindi ? 'सुरक्षा सेटिंग्स' : 'Security Settings'}
+              title={t('admin.securitySettings', {}, 'Security Settings')}
             >
               <Lock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <span className="hidden lg:inline">
-                {isHindi ? 'सुरक्षा सेटिंग्स' : 'Security Settings'}
+                {t('admin.securitySettings', {}, 'Security Settings')}
               </span>
             </Link>
 
@@ -292,10 +292,10 @@ export default function AdminDashboardLayout() {
             <button
               onClick={() => setIsAddAdminModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 whitespace-nowrap bg-purple-600 hover:bg-purple-500 text-white shadow-xs"
-              title={isHindi ? 'नया व्यवस्थापक जोड़ें' : 'Add New Administrator'}
+              title={t('Add New Administrator')}
             >
               <UserPlus className="w-4 h-4" />
-              <span>{isHindi ? '+ व्यवस्थापक' : '+ Add Admin'}</span>
+              <span>{t('+ Add Admin')}</span>
             </button>
 
             <LanguageSwitcher compact />

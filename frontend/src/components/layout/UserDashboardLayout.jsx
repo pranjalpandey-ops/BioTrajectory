@@ -16,12 +16,14 @@ import {
   X,
   Bell,
   Compass,
+  MapPin,
   Bluetooth,
   Droplet,
   Users,
   AlertTriangle,
   AlertCircle,
-  CheckCircle2
+  CheckCircle2,
+  Calendar
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -109,16 +111,17 @@ export default function UserDashboardLayout() {
     { label: t('dashboard.myHealth', {}, 'My Health Analytics'), path: '/dashboard/analytics', icon: LineChart },
     { label: t('dashboard.myRecords', {}, 'My Records'), path: '/dashboard/records', icon: FolderHeart },
     {
-      label: isHindi ? 'परिवार स्वास्थ्य' : 'Family Health',
+      label: t('Family Health'),
       path: '/dashboard/family',
       icon: Users,
       badge: pendingFamilyApprovals > 0 ? pendingFamilyApprovals : null
     },
     { label: t('dashboard.urineAnalysis', {}, 'Urine Analysis'), path: '/dashboard/urine', icon: Droplet },
     { label: t('dashboard.aiAssistant', {}, 'AI Assistant'), path: '/dashboard/assistant', icon: Bot },
+    { label: t('dashboard.nearbyCare', {}, 'Find Nearby Care'), path: '/dashboard/nearby-care', icon: MapPin },
     { label: t('dashboard.reports', {}, 'Daily Reports'), path: '/dashboard/reports', icon: FileSpreadsheet },
     { label: t('dashboard.doctorConnect', {}, 'Doctor Consultation'), path: '/dashboard/consultation', icon: Video },
-    { label: isHindi ? 'सेटिंग्स' : 'Settings', path: '/dashboard/settings', icon: Settings }
+    { label: t('Settings'), path: '/dashboard/settings', icon: Settings }
   ];
 
   const handleLogout = () => {
@@ -134,7 +137,7 @@ export default function UserDashboardLayout() {
   };
 
   return (
-    <div className="flex h-screen w-full bg-[#F6F0E4] dark:bg-[#1F150E] text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+    <div className="flex h-screen w-full bg-white dark:bg-[#1F150E] text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
 
       {/* 1. DESKTOP SIDEBAR */}
       <aside
@@ -170,13 +173,21 @@ export default function UserDashboardLayout() {
                 key={item.path}
                 to={item.path}
                 title={collapsed ? item.label : undefined}
-                className={`flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[15px] font-semibold transition-all duration-200 hover:translate-x-1 relative ${active
-                    ? 'bg-cyan-500/15 border border-cyan-500/35 text-cyan-700 dark:text-cyan-300 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                className={`group flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[15px] font-semibold transition-all duration-200 relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                  active
+                    ? 'bg-gradient-to-r from-cyan-500/15 via-blue-500/10 to-transparent border border-cyan-500/35 text-cyan-700 dark:text-cyan-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-[#36261B]/80 hover:text-slate-900 dark:hover:text-white motion-safe:hover:translate-x-1'
+                }`}
               >
+                {active && (
+                  <span className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-cyan-500 shadow-[0_0_8px_rgba(69,163,226,0.8)]" />
+                )}
                 <div className="relative shrink-0">
-                  <Icon className={`w-5 h-5 ${active ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'}`} />
+                  <Icon
+                    className={`w-5 h-5 transition-transform duration-200 motion-safe:group-hover:scale-110 ${
+                      active ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400 group-hover:text-cyan-500'
+                    }`}
+                  />
                   {collapsed && item.badge && (
                     <span className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
                   )}
@@ -195,13 +206,13 @@ export default function UserDashboardLayout() {
         {/* User Card & Logout Bottom */}
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
           {!collapsed ? (
-            <div className="p-3 rounded-2xl bg-slate-100/80 dark:bg-[#2B1E15] border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="p-3 rounded-2xl bg-slate-100/90 dark:bg-[#2B1E15] border border-slate-200/90 dark:border-slate-800 flex items-center justify-between shadow-2xs">
               <Link
                 to="/dashboard/profile"
-                className="flex items-center gap-3 min-w-0 hover:opacity-80 transition-opacity cursor-pointer"
-                title={isHindi ? 'प्रोफाइल देखें' : 'View Profile'}
+                className="flex items-center gap-3 min-w-0 hover:opacity-85 transition-opacity cursor-pointer group"
+                title={t('View Profile')}
               >
-                <div className="w-10 h-10 rounded-full overflow-hidden border border-cyan-500/30 bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 font-bold flex items-center justify-center text-[15px] shrink-0">
+                <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-cyan-500/40 bg-gradient-to-tr from-cyan-400 to-blue-500 text-slate-950 font-bold flex items-center justify-center text-[15px] shrink-0 shadow-xs motion-safe:group-hover:scale-105 transition-transform">
                   {patientAvatar ? (
                     <img src={patientAvatar} alt={profileFullName} className="w-full h-full object-cover" />
                   ) : (
@@ -209,12 +220,13 @@ export default function UserDashboardLayout() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[15px] font-bold text-slate-900 dark:text-white truncate">
+                  <p className="text-[14px] font-bold text-slate-900 dark:text-white truncate group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
                     {profileFullName}
                   </p>
-                  <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate">
-                    {isHindi ? 'आपकी स्वास्थ्य प्रोफाइल' : 'Your Health Profile'}
-                  </p>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                    <span className="truncate">{t('Verified Patient')}</span>
+                  </div>
                 </div>
               </Link>
               <button
@@ -229,7 +241,7 @@ export default function UserDashboardLayout() {
             <button
               onClick={handleLogout}
               title="Log out"
-              className="w-full flex justify-center p-3 text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-2xl cursor-pointer"
+              className="w-full flex justify-center p-3 text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-2xl cursor-pointer transition-colors"
             >
               <LogOut className="w-5 h-5" />
             </button>
@@ -244,39 +256,42 @@ export default function UserDashboardLayout() {
         <UserDashboardBackground />
 
         {/* Top Header Bar */}
-        <header className="h-20 px-6 border-b border-slate-200 dark:border-slate-800/80 bg-white/85 dark:bg-[#2B1E15]/90 backdrop-blur-xl flex items-center justify-between shrink-0 z-20">
+        <header className="h-20 px-4 sm:px-6 lg:px-8 border-b border-slate-200/90 dark:border-slate-800/80 bg-white/90 dark:bg-[#2B1E15]/90 backdrop-blur-xl flex items-center justify-between shrink-0 z-20 gap-3">
 
           {/* Mobile Menu Toggle & Title */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0 min-w-0">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
             >
               {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
 
-            <div>
-              <span className="text-[18px] sm:text-[20px] font-bold text-slate-900 dark:text-white">
-                BioTrajectory
+            <div className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
+              <span className="text-[18px] sm:text-[20px] font-extrabold text-slate-900 dark:text-white tracking-tight truncate flex items-center gap-2">
+                <span>BioTrajectory</span>
+                <span className="hidden sm:inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_6px_rgba(16,185,129,0.7)]" title="System Connected" />
               </span>
-              <span className="hidden sm:inline-block mx-2 text-slate-400">•</span>
-              <span className="hidden sm:inline-block text-[14px] text-slate-500 dark:text-slate-400">
-                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
+              <span className="hidden xl:inline-flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-slate-300 font-medium px-3 py-1 rounded-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80">
+                <Calendar className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>
+                  {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                </span>
               </span>
             </div>
           </div>
 
           {/* Right Header Actions */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5">
+          <div className="flex items-center gap-2 sm:gap-2.5 md:gap-3 shrink-0">
             {/* Active Family Profile Indicator */}
             {activeFamilyMember && (
-              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-500/15 border border-purple-500/40 text-purple-900 dark:text-purple-200 text-xs font-bold shadow-xs">
+              <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-500/15 border border-purple-500/40 text-purple-900 dark:text-purple-200 text-xs font-bold shadow-xs">
                 <Users className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                <span>{isHindi ? 'परिवार सदस्य:' : 'Viewing:'} {activeFamilyMember.name}</span>
+                <span>{t('Viewing:')} {activeFamilyMember.name}</span>
                 <button
                   onClick={() => familyHealthService.setActiveProfileId(null)}
                   className="ml-1 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
-                  title={isHindi ? 'व्यक्तिगत डेटा पर लौटें' : 'Return to My Profile'}
+                  title={t('Return to My Profile')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -286,11 +301,11 @@ export default function UserDashboardLayout() {
             {/* Quick Family Access Pill */}
             <Link
               to="/dashboard/family"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-xs font-bold text-purple-700 dark:text-purple-300 transition-all cursor-pointer shadow-xs active:scale-95"
-              title={isHindi ? 'परिवार स्वास्थ्य चक्र' : 'Family Health Circle'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-xs font-bold text-purple-700 dark:text-purple-300 transition-all cursor-pointer shadow-2xs hover:shadow-xs hover:-translate-y-0.5 active:translate-y-0 shrink-0"
+              title={t('Family Health Circle')}
             >
               <Users className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-              <span className="hidden sm:inline">{isHindi ? 'परिवार' : 'Family'}</span>
+              <span className="hidden md:inline">{t('Family')}</span>
               {pendingFamilyApprovals > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black animate-pulse">
                   {pendingFamilyApprovals}
@@ -300,11 +315,11 @@ export default function UserDashboardLayout() {
 
             <Link
               to="/dashboard/devices"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-bold text-cyan-700 dark:text-cyan-300 transition-all cursor-pointer shadow-xs active:scale-95"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-bold text-cyan-700 dark:text-cyan-300 transition-all cursor-pointer shadow-2xs hover:shadow-xs hover:-translate-y-0.5 active:translate-y-0 shrink-0"
               title="Bluetooth Connected Health Devices"
             >
               <Bluetooth className="w-3.5 h-3.5 text-cyan-500 animate-pulse" />
-              <span className="hidden sm:inline">Bluetooth Devices</span>
+              <span className="hidden lg:inline">Bluetooth Devices</span>
             </Link>
 
 
@@ -316,7 +331,7 @@ export default function UserDashboardLayout() {
               <button
                 onClick={() => setShowNotifications(!showNotifications)}
                 className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 relative transition-all cursor-pointer"
-                title={isHindi ? 'सूचनाएं' : 'Notifications'}
+                title={t('Notifications')}
               >
                 <Bell className="w-5 h-5" />
                 {notificationsList.length > 0 ? (
@@ -335,16 +350,16 @@ export default function UserDashboardLayout() {
                     <div className="flex items-center gap-2">
                       <Bell className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                       <span className="text-[15px] font-bold text-slate-900 dark:text-white">
-                        {isHindi ? 'स्वास्थ्य सूचनाएं' : 'Health Notifications'}
+                        {t('Health Notifications')}
                       </span>
                     </div>
                     {notificationsList.length > 0 ? (
                       <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                        {notificationsList.length} {isHindi ? 'चेतावनी' : 'Active Alerts'}
+                        {notificationsList.length} {t('Active Alerts')}
                       </span>
                     ) : (
                       <span className="text-[13px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                        ✓ {isHindi ? 'सभी सामान्य' : 'All Clear'}
+                        ✓ {t('All Clear')}
                       </span>
                     )}
                   </div>
@@ -367,12 +382,12 @@ export default function UserDashboardLayout() {
                             ) : (
                               <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                             )}
-                            <span>{alert.title}</span>
+                            <span>{t(alert.title)}</span>
                           </span>
                           <span className="text-[10px] opacity-75 font-mono">{alert.date}</span>
                         </div>
                         <p className="text-xs text-slate-700 dark:text-slate-300 leading-snug pl-5">
-                          {alert.shortText}
+                          {t(alert.shortText)}
                         </p>
                         <div className="pt-0.5 pl-5">
                           <Link
@@ -380,7 +395,7 @@ export default function UserDashboardLayout() {
                             onClick={() => setShowNotifications(false)}
                             className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300 hover:underline inline-flex items-center gap-1"
                           >
-                            <span>{isHindi ? 'ग्राफ़ पर रुझान देखें' : 'View Vital Trajectory'}</span>
+                            <span>{t('View Vital Trajectory')}</span>
                             <ChevronRight className="w-3 h-3" />
                           </Link>
                         </div>
@@ -390,12 +405,10 @@ export default function UserDashboardLayout() {
                     {/* Standard System Status Update */}
                     <div className="p-3 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-800/80 space-y-0.5">
                       <p className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                        {isHindi ? 'दैनिक वाइटल सिंक सक्रिय' : 'Biomarker Trajectory Synchronized'}
+                        {t('Biomarker Trajectory Synchronized')}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                        {isHindi
-                          ? 'आपके सभी रक्तचाप, हृदय गति और मूत्र बायोमार्कर ट्रैक हो रहे हैं।'
-                          : 'Your longitudinal vital sign trajectories are up to date.'}
+                        {t('Your longitudinal vital sign trajectories are up to date.')}
                       </p>
                     </div>
                   </div>
@@ -406,8 +419,8 @@ export default function UserDashboardLayout() {
             {/* Settings button in Top Panel */}
             <Link
               to="/dashboard/settings"
-              className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
-              title={isHindi ? 'सेटिंग्स (Settings)' : 'Settings'}
+              className="p-2.5 rounded-xl border border-slate-200/90 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer shadow-2xs hover:shadow-xs hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              title={t('Settings')}
             >
               <Settings className="w-5 h-5" />
             </Link>
@@ -415,10 +428,10 @@ export default function UserDashboardLayout() {
             {/* User Avatar */}
             <Link
               to="/dashboard/profile"
-              className="flex items-center gap-2.5 pl-3 border-l border-slate-200 dark:border-slate-800 hover:opacity-80 transition-opacity"
-              title={isHindi ? 'प्रोफाइल एवं खाता' : 'Profile & Account'}
+              className="flex items-center gap-2.5 pl-3 border-l border-slate-200/90 dark:border-slate-800 hover:opacity-90 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-full"
+              title={t('Profile & Account')}
             >
-              <div className="w-10 h-10 rounded-full overflow-hidden border border-cyan-500/40 bg-gradient-to-tr from-cyan-400 to-blue-500 text-slate-950 font-bold flex items-center justify-center text-[15px] shadow-xs">
+              <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-cyan-500/40 bg-gradient-to-tr from-cyan-400 to-blue-500 text-slate-950 font-bold flex items-center justify-center text-[15px] shadow-xs group-hover:scale-105 group-hover:ring-2 group-hover:ring-cyan-500/40 transition-all">
                 {patientAvatar ? (
                   <img src={patientAvatar} alt={profileFullName} className="w-full h-full object-cover" />
                 ) : (
@@ -431,7 +444,7 @@ export default function UserDashboardLayout() {
 
         {/* Mobile Navigation Drawer */}
         {mobileOpen && (
-          <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-[#F6F0E4]/95 dark:bg-[#1F150E]/95 backdrop-blur-xl p-5 space-y-2 z-30 shrink-0">
+          <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#1F150E]/95 backdrop-blur-xl p-5 space-y-1.5 z-30 shrink-0 shadow-lg">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.path);
@@ -440,12 +453,13 @@ export default function UserDashboardLayout() {
                   key={item.path}
                   to={item.path}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[16px] font-semibold ${active
-                      ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-white'
-                    }`}
+                  className={`flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[16px] font-semibold transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-cyan-500/20 via-blue-500/10 to-transparent text-cyan-700 dark:text-cyan-300 border border-cyan-500/35 shadow-xs'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/60'
+                  }`}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon className={`w-5 h-5 ${active ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'}`} />
                   <span className="flex-1">{item.label}</span>
                   {item.badge && (
                     <span className="px-2 py-0.5 rounded-full text-xs font-black bg-amber-500 text-slate-950 animate-pulse">
@@ -460,7 +474,7 @@ export default function UserDashboardLayout() {
                 setMobileOpen(false);
                 handleLogout();
               }}
-              className="w-full text-left flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[16px] text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+              className="w-full text-left flex items-center gap-3.5 px-4 py-3 rounded-2xl text-[16px] text-rose-500 hover:bg-rose-500/10 cursor-pointer font-semibold transition-colors"
             >
               <LogOut className="w-5 h-5" />
               <span>Log Out</span>

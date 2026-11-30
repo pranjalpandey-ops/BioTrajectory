@@ -1,5 +1,5 @@
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -33,6 +33,7 @@ import './App.css';
 
 const ExplorePage = lazy(() => import('./pages/Explore/ExplorePage'));
 const DiseaseDetailPage = lazy(() => import('./pages/Explore/DiseaseDetailPage'));
+const NearbyCarePage = lazy(() => import('./pages/NearbyCare/NearbyCarePage'));
 const AboutPage = lazy(() => import('./pages/About/AboutPage'));
 
 const LoginPage = lazy(() => import('./pages/Auth/LoginPage'));
@@ -49,6 +50,7 @@ const DailyReportsPage = lazy(() => import('./pages/UserDashboard/DailyReportsPa
 const HealthAnalyticsPage = lazy(() => import('./pages/UserDashboard/HealthAnalyticsPage'));
 const MedicalHistoryPage = lazy(() => import('./pages/UserDashboard/MedicalHistoryPage'));
 const AiAssistantPage = lazy(() => import('./pages/UserDashboard/AiAssistantPage'));
+const UserNearbyCarePage = lazy(() => import('./pages/UserDashboard/UserNearbyCarePage'));
 const DoctorConsultationPage = lazy(() => import('./pages/UserDashboard/DoctorConsultationPage'));
 const QrProfilePage = lazy(() => import('./pages/UserDashboard/QrProfilePage'));
 const SettingsPage = lazy(() => import('./pages/UserDashboard/SettingsPage'));
@@ -148,6 +150,8 @@ function AppRoutes() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/explore/:id" element={<DiseaseDetailPage />} />
+          <Route path="/nearby-care" element={<NearbyCarePage />} />
+          <Route path="/find-care" element={<NearbyCarePage />} />
           <Route path="/about" element={<AboutPage />} />
         </Route>
 
@@ -200,6 +204,8 @@ function AppRoutes() {
           <Route path="history" element={<MedicalHistoryPage />} />
           <Route path="records" element={<MedicalHistoryPage />} />
           <Route path="assistant" element={<AiAssistantPage />} />
+          <Route path="nearby-care" element={<UserNearbyCarePage />} />
+          <Route path="find-care" element={<UserNearbyCarePage />} />
           <Route path="consultation" element={<DoctorConsultationPage />} />
           <Route path="profile" element={<QrProfilePage />} />
           <Route path="qr" element={<QrProfilePage />} />
@@ -331,6 +337,14 @@ function AppRoutes() {
 // --------------------------------------------------
 
 export default function App() {
+  useEffect(() => {
+    // Remove initial static splash once React mounts
+    const preSplash = document.getElementById('biotrajectory-initial-splash');
+    if (preSplash) {
+      preSplash.remove();
+    }
+  }, []);
+
   return (
     <ErrorBoundary>
       <BrowserRouter>

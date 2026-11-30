@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 
 // Ultra-sharp web-optimized textures with seamless alpha feathering & 2K resolution
@@ -250,9 +251,9 @@ export default function AdminHeartSplashScreen({ onComplete }) {
     shockwaveMesh.position.set(targetX, targetY, 0.16);
     scene.add(shockwaveMesh);
 
-    // Timeline Configuration (Full cinematic 4.6s sequence)
+    // Timeline Configuration (Full cinematic 3.0s sequence)
     const startTime = performance.now();
-    const duration = 4600; // 4.6s total sequence
+    const duration = 3000; // 3.0s total sequence
     let lastBeatTime = 0;
     let dhoomTriggered = false;
 
@@ -280,9 +281,9 @@ export default function AdminHeartSplashScreen({ onComplete }) {
       }
 
       // Audio beat trigger
-      if (elapsed - lastBeatTime >= beatPeriod && elapsed < 3700) {
+      if (elapsed - lastBeatTime >= beatPeriod && elapsed < 2400) {
         lastBeatTime = elapsed;
-        playHeartBeat(elapsed > 1800);
+        playHeartBeat(elapsed > 1200);
       }
 
       // Dynamic 3D Heart Movement & Breathing Parallax
@@ -300,14 +301,14 @@ export default function AdminHeartSplashScreen({ onComplete }) {
       glowMesh.rotation.x = heartMesh.rotation.x;
 
       // TIMELINE STAGES:
-      if (elapsed < 1400) {
+      if (elapsed < 800) {
         // 1. FULL BODY ZOOMED OUT: Silhouette clearly centered in space
         camera.position.set(0, 0, 7.0);
         camera.lookAt(0, 0, 0);
         heartMat.displacementScale = 0.18;
-      } else if (elapsed >= 1400 && elapsed < 2600) {
+      } else if (elapsed >= 800 && elapsed < 1800) {
         // 2. SMOOTH ACCELERATING ZOOM DIRECTLY INTO THE HEART
-        const t = (elapsed - 1400) / 1200;
+        const t = (elapsed - 800) / 1000;
         const smoothT = t * t * (3 - 2 * t);
 
         camera.position.x = THREE.MathUtils.lerp(0, targetX, smoothT);
@@ -317,9 +318,9 @@ export default function AdminHeartSplashScreen({ onComplete }) {
 
         // Quality and displacement enhance as camera zooms closer
         heartMat.displacementScale = 0.18 + smoothT * 0.08;
-      } else if (elapsed >= 2600 && elapsed < 3750) {
+      } else if (elapsed >= 1800 && elapsed < 2400) {
         // 3. ULTRA-CRISP 3D HEART CLOSE-UP (Fills screen with razor-sharp 2K clarity)
-        const t = (elapsed - 2600) / 1150;
+        const t = (elapsed - 1800) / 600;
         const easeIn = t * t * t;
 
         camera.position.x = targetX;
@@ -333,7 +334,7 @@ export default function AdminHeartSplashScreen({ onComplete }) {
         renderer.toneMappingExposure = 1.35 + easeIn * 0.65;
         bgMat.opacity = Math.max(0.05, 1.0 - easeIn * 0.95);
       } else {
-        // 4. "DHOOM" EXPLOSIVE IMPACT FINALE! (3750ms -> 4600ms)
+        // 4. "DHOOM" EXPLOSIVE IMPACT FINALE! (2400ms -> 3000ms)
         if (!dhoomTriggered) {
           dhoomTriggered = true;
           playDhoomSound();
@@ -341,7 +342,7 @@ export default function AdminHeartSplashScreen({ onComplete }) {
           setFlashOpacity(1.0);
         }
 
-        const tDhoom = Math.min((elapsed - 3750) / 850, 1);
+        const tDhoom = Math.min((elapsed - 2400) / 600, 1);
 
         // Heart expands with super-nova power
         const boomScale = 1.0 + tDhoom * 7.5;
@@ -367,6 +368,12 @@ export default function AdminHeartSplashScreen({ onComplete }) {
 
     animationFrameId = requestAnimationFrame(animate);
 
+    // Safety fallback timer to guarantee splash screen always dismisses after duration
+    const safetyTimeout = setTimeout(() => {
+      cancelAnimationFrame(animationFrameId);
+      if (onComplete) onComplete();
+    }, duration + 150);
+
     // Resize Handler
     const handleResize = () => {
       if (!container) return;
@@ -388,6 +395,7 @@ export default function AdminHeartSplashScreen({ onComplete }) {
 
     return () => {
       cancelAnimationFrame(animationFrameId);
+      clearTimeout(safetyTimeout);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
       if (container && renderer.domElement) {
@@ -404,21 +412,50 @@ export default function AdminHeartSplashScreen({ onComplete }) {
     };
   }, [onComplete]);
 
-  return (
+  // Lock background scrolling while splash screen is active
+  useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, []);
+
+  const splashContent = (
     <div
       onClick={() => onComplete && onComplete()}
-      className={`fixed inset-0 z-50 overflow-hidden bg-[#04060d] cursor-pointer select-none ${
+      className={`fixed inset-0 w-screen h-screen z-[9999999] overflow-hidden bg-[#04060d] cursor-pointer select-none ${
         screenShake ? 'animate-shake' : ''
       }`}
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100vh',
+        maxWidth: '100vw',
+        maxHeight: '100vh',
+        zIndex: 9999999,
+        margin: 0
+      }}
       title="Click or press ESC to skip"
     >
-      {/* 1. Full WebGL 3D Canvas Mount (All HUD boxes, particles, and overlay clutter removed) */}
+      {/* 1. Full WebGL 3D Canvas Mount */}
       <div ref={mountRef} className="absolute inset-0 z-10" />
 
-      {/* 2. Soft Ambient Radial Vignette (Seamless fade into deep space) */}
+      {/* 2. Soft Ambient Radial Vignette */}
       <div className="absolute inset-0 bg-radial-gradient from-transparent via-[#04060d]/20 to-[#04060d]/80 pointer-events-none z-15" />
 
-      {/* 3. "DHOOM" Supernova Energy Flash & Reveal into Dashboard */}
+      {/* 3. Top Skip Indicator */}
+      <div className="absolute top-6 right-8 z-40 pointer-events-none">
+        <span className="text-[11px] font-mono tracking-widest text-cyan-400/80 uppercase">
+          Tap anywhere to skip • 3s
+        </span>
+      </div>
+
+      {/* 4. "DHOOM" Supernova Energy Flash & Reveal into Dashboard */}
       <div
         className="fixed inset-0 z-30 pointer-events-none bg-gradient-to-br from-cyan-100 via-white to-cyan-200 transition-opacity duration-300"
         style={{
@@ -427,4 +464,6 @@ export default function AdminHeartSplashScreen({ onComplete }) {
       />
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(splashContent, document.body) : null;
 }

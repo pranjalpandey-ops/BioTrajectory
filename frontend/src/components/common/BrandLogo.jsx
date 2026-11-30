@@ -26,16 +26,24 @@ export default function BrandLogo({
       onClick={onClick}
       className={`flex items-center gap-3 group select-none ${className}`}
     >
-      {/* Official BioTrajectory Logo Emblem */}
-      <div
-        className={`${boxSize} bg-white dark:bg-[#2B1E15] rounded-2xl shadow-md shadow-[#A9D6F5]/25 group-hover:shadow-[#A9D6F5]/40 transition-all duration-300 group-hover:scale-105 shrink-0 border border-[#E5DACB] dark:border-[#4A3728] flex items-center justify-center overflow-hidden p-1`}
-      >
-        <img
-          src="/biotrajectory-emblem.png"
-          alt="BioTrajectory"
-          className="w-full h-full object-contain select-none"
-          draggable={false}
-        />
+      {/* Official BioTrajectory Logo Emblem with Bioluminescent Glow */}
+      <div className="relative shrink-0">
+        {/* Soft Ambient Halo */}
+        <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-cyan-500/20 via-blue-500/20 to-teal-500/20 blur-sm opacity-50 group-hover:opacity-100 transition-opacity duration-300" />
+
+        <div
+          className={`relative ${boxSize} bg-white dark:bg-[#2B1E15] rounded-2xl shadow-md shadow-cyan-500/20 group-hover:shadow-lg group-hover:shadow-cyan-500/35 transition-all duration-300 group-hover:scale-105 border border-[#E5DACB] dark:border-cyan-500/30 flex items-center justify-center overflow-hidden p-1`}
+        >
+          {/* Specular Highlight Overlay */}
+          <div className="absolute inset-0 bg-gradient-to-b from-white/30 via-transparent to-transparent pointer-events-none" />
+
+          <img
+            src="/biotrajectory-emblem.png"
+            alt="BioTrajectory"
+            className="w-full h-full object-contain select-none relative z-10 transition-transform duration-300 group-hover:scale-105"
+            draggable={false}
+          />
+        </div>
       </div>
 
       {/* High-Contrast Brand Typography */}

@@ -29,11 +29,12 @@ export default function Navbar() {
   const navLinks = [
     { label: t('nav.home', {}, 'Home'), path: '/' },
     { label: t('nav.explore', {}, 'Explore'), path: '/explore' },
+    { label: t('nav.nearbyCare', {}, 'Find Nearby Care'), path: '/nearby-care' },
     { label: t('nav.about', {}, 'About'), path: '/about' }
   ];
 
   return (
-    <nav className="sticky top-0 z-50 w-full backdrop-blur-2xl border-b transition-colors duration-300 border-slate-200/70 dark:border-slate-800/70 bg-[#F6F0E4]/80 dark:bg-[#1F150E]/85">
+    <nav className="sticky top-0 z-50 w-full backdrop-blur-xl border-b transition-colors duration-300 border-slate-200/60 dark:border-slate-800/70 bg-white/75 dark:bg-[#1F150E]/85 shadow-[0_4px_24px_rgba(0,0,0,0.02)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           

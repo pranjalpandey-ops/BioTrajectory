@@ -1,10 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function SplashScreen({ onClose = null }) {
-  // Always active on every refresh or entrance to home page
+  // Always active on entrance to home page
   const [isVisible, setIsVisible] = useState(true);
   const [isExiting, setIsExiting] = useState(false);
+  const onCloseRef = useRef(onClose);
+  const dismissedRef = useRef(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Clean up static pre-splash HTML overlay once React mounts
   useEffect(() => {
@@ -97,18 +104,44 @@ export default function SplashScreen({ onClose = null }) {
     }
   }, []);
 
-  const handleDismiss = useCallback(() => {
+  const handleDismiss = useCallback((e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
     setIsExiting(true);
     // Allow smooth zoom-through dissolve exit to complete
     setTimeout(() => {
       setIsVisible(false);
-      if (onClose) onClose();
-    }, 550);
-  }, [onClose]);
+      if (onCloseRef.current) onCloseRef.current();
+    }, 450);
+  }, []);
+
+  // Lock background scrolling while splash screen is active
+  useEffect(() => {
+    if (isVisible && !isExiting) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [isVisible, isExiting]);
+
+  // Keyboard shortcut: Escape to skip immediately
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleDismiss();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleDismiss]);
 
   // Replay event listener (e.g. from navbar "Home" click)
   useEffect(() => {
     const handleReplay = () => {
+      dismissedRef.current = false;
       setIsExiting(false);
       setIsVisible(true);
     };
@@ -116,38 +149,53 @@ export default function SplashScreen({ onClose = null }) {
     return () => window.removeEventListener('biotrajectory_replay_splash', handleReplay);
   }, []);
 
-  // Continuous running time: 3.5 seconds
+  // Continuous running time: strictly 3 seconds
   useEffect(() => {
-    if (!isVisible || isExiting) return;
+    if (!isVisible) return;
+    dismissedRef.current = false;
 
     // Trigger rich audio cue on launch
     const audioTimer = setTimeout(() => {
       playCinematicSound();
     }, 200);
 
-    // Continuous running time: strictly 3.5 seconds
+    // Continuous running time: strictly 3.0 seconds
     const dismissTimer = setTimeout(() => {
       handleDismiss();
-    }, 3500);
+    }, 3000);
 
     return () => {
       clearTimeout(audioTimer);
       clearTimeout(dismissTimer);
     };
-  }, [isVisible, isExiting, handleDismiss, playCinematicSound]);
+  }, [isVisible, handleDismiss, playCinematicSound]);
 
   if (!isVisible) return null;
 
-  return (
+  const content = (
     <AnimatePresence>
       <motion.div
-        key="white-theme-3.5s-splash"
+        key="white-theme-3s-splash"
         initial={false}
         animate={isExiting ? { opacity: 0, scale: 0.96 } : { opacity: 1, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         onClick={handleDismiss}
-        className="fixed inset-0 z-[99999] flex flex-col items-center justify-between p-8 sm:p-12 bg-white text-slate-900 overflow-hidden cursor-pointer select-none"
-        title="Click anywhere to enter BioTrajectory immediately"
+        onPointerDown={handleDismiss}
+        className="fixed inset-0 w-screen h-screen z-[9999999] flex flex-col items-center justify-between p-6 sm:p-12 bg-white text-slate-900 overflow-hidden cursor-pointer select-none"
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: '100vw',
+          height: '100vh',
+          maxWidth: '100vw',
+          maxHeight: '100vh',
+          zIndex: 9999999,
+          margin: 0
+        }}
+        title="Click anywhere to skip"
       >
         {/* Expanding Precision Sonar / Droplet Pulse Ripples */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -171,9 +219,9 @@ export default function SplashScreen({ onClose = null }) {
         </div>
 
         {/* Top Minimal Skip Pill */}
-        <div className="w-full flex justify-end z-20">
-          <span className="text-[11px] font-mono tracking-widest text-slate-400 uppercase hover:text-slate-700 transition-colors">
-            Tap anywhere to skip • 3.5s
+        <div className="w-full flex justify-end z-20 pointer-events-none">
+          <span className="text-[11px] font-mono tracking-widest text-slate-400 uppercase">
+            Tap anywhere to skip • 3s
           </span>
         </div>
 
@@ -337,4 +385,6 @@ export default function SplashScreen({ onClose = null }) {
       </motion.div>
     </AnimatePresence>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : null;
 }

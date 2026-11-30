@@ -65,18 +65,18 @@
   --color-cyan-900: #0C283E;
   --color-cyan-950: #081B2B;
 
-  /* Map slate utility classes to warm Brown & Cream scale */
-  --color-slate-50: #FAF6EE;
-  --color-slate-100: #EFE7D8;
-  --color-slate-200: #E5DACB;
-  --color-slate-300: #D8C8B5;
-  --color-slate-400: #A8917D;
-  --color-slate-500: #846752;
-  --color-slate-600: #6B4F3A;
-  --color-slate-700: #573E2C;
-  --color-slate-800: #4A3525;
-  --color-slate-900: #3D291A;
-  --color-slate-950: #241810;
+  /* Clean, modern slate scale for light & high-tech theme */
+  --color-slate-50: #F8FAFC;
+  --color-slate-100: #F1F5F9;
+  --color-slate-200: #E2E8F0;
+  --color-slate-300: #CBD5E1;
+  --color-slate-400: #94A3B8;
+  --color-slate-500: #64748B;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1E293B;
+  --color-slate-900: #0F172A;
+  --color-slate-950: #020617;
 }
 
 @layer base {
@@ -85,38 +85,38 @@
     --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 
-    /* BioTrajectory Brown, Cream & Baby Blue Palette - Light Mode */
-    --bg-main: #F6F0E4;        /* Cream page background */
+    /* BioTrajectory Luminous White & Ambient Glass Theme - Light Mode */
+    --bg-main: #FFFFFF;        /* Luminous pure white page background */
     --bg-card: #FFFFFF;        /* Clean card surface */
-    --bg-card-glass: rgba(255, 255, 255, 0.94);
-    --bg-secondary: #FAF6EE;   /* Soft cream surface */
-    --bg-container: #ECE3D2;   /* Nested container */
-    --bg-container-high: #E2D7C3;
+    --bg-card-glass: rgba(255, 255, 255, 0.78);
+    --bg-secondary: #F8FAFC;   /* Soft slate-50 surface */
+    --bg-container: #F1F5F9;   /* Nested container */
+    --bg-container-high: #E2E8F0;
     
-    --primary: #A9D6F5;        /* Baby blue accent */
-    --primary-container: #7CBFEA;
-    --on-primary: #1F150E;     /* Deep brown on baby blue */
-    --primary-fixed: #A9D6F5;
+    --primary: #0284C7;        /* Crisp accessible cyan/sky blue accent */
+    --primary-container: #E0F2FE;
+    --on-primary: #FFFFFF;
+    --primary-fixed: #38BDF8;
     
-    --secondary: #6B4F3A;      /* Starting Brown */
-    --secondary-container: #E5DACB;
+    --secondary: #0F172A;      /* Modern dark slate */
+    --secondary-container: #F1F5F9;
     
-    --tertiary: #2672A8;       /* High-contrast readable baby blue */
-    --tertiary-container: #F6F0E4;
-    --tertiary-fixed: #A9D6F5;
+    --tertiary: #6366F1;       /* Indigo accent */
+    --tertiary-container: #EEF2FF;
+    --tertiary-fixed: #818CF8;
     
     --amber-shift: #F59E0B;
     --amber-dark: #D97706;
     
-    --text-head: #3D291A;      /* Deep rich brown headings */
-    --text-body: #553C2A;      /* Readable brown body text */
-    --text-muted: #846752;     /* Muted warm brown */
-    --outline: #E5DACB;        /* Warm cream border */
-    --border-subtle: #E2D7C3;
-    --border-glass: rgba(107, 79, 58, 0.16);
+    --text-head: #0F172A;      /* Deep rich slate headings */
+    --text-body: #334155;      /* Readable slate body text */
+    --text-muted: #64748B;     /* Muted slate */
+    --outline: #E2E8F0;        /* Subtle crisp border */
+    --border-subtle: #F1F5F9;
+    --border-glass: rgba(226, 232, 240, 0.85);
     
-    --card-shadow: 0 1px 4px 0 rgba(107, 79, 58, 0.05), 0 4px 16px -2px rgba(107, 79, 58, 0.08);
-    --card-shadow-hover: 0 4px 20px -2px rgba(169, 214, 245, 0.35), 0 2px 8px -1px rgba(107, 79, 58, 0.1);
+    --card-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.04), 0 1px 3px 0 rgba(0, 0, 0, 0.02), inset 0 1px 1px 0 rgba(255, 255, 255, 0.95);
+    --card-shadow-hover: 0 20px 40px -12px rgba(14, 165, 233, 0.12), 0 4px 12px -2px rgba(0, 0, 0, 0.04), inset 0 1px 1px 0 rgba(255, 255, 255, 1);
   }
 
   .dark {
@@ -218,11 +218,11 @@
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(229, 218, 203, 0.8);
-  box-shadow: var(--card-shadow);
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.04), 0 1px 3px 0 rgba(0, 0, 0, 0.02), inset 0 1px 1px 0 rgba(255, 255, 255, 0.95);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

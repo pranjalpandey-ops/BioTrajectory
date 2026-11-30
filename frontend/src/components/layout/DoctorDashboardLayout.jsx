@@ -262,7 +262,7 @@ export default function DoctorDashboardLayout() {
                   ? 'bg-cyan-500/15 border-cyan-500/50 shadow-xs ring-1 ring-cyan-500/30'
                   : 'bg-slate-50 dark:bg-[#1F150E] border-slate-200 dark:border-slate-800 hover:border-cyan-500/40 hover:bg-slate-100/80 dark:hover:bg-[#2B1E15]'
               }`}
-              title={isHindi ? 'मेरी प्रोफाइल देखें' : 'View Doctor Profile'}
+              title={t('View Doctor Profile')}
             >
               <div className="flex items-center gap-3">
                 <DoctorAvatar />
@@ -314,7 +314,7 @@ export default function DoctorDashboardLayout() {
             <Link
               to="/doctor/profile"
               className="flex justify-center p-2 rounded-xl text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer group"
-              title={isHindi ? 'मेरी प्रोफाइल देखें' : 'View Doctor Profile'}
+              title={t('View Doctor Profile')}
             >
               <DoctorAvatar size="small" />
             </Link>
@@ -365,7 +365,7 @@ export default function DoctorDashboardLayout() {
                 <span className="hidden sm:inline-flex text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-3 py-1 rounded-full border border-emerald-500/30 items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>
-                    {isHindi ? 'सत्यापित चिकित्सक' : 'Licensed Practitioner'}
+                    {t('Licensed Practitioner')}
                   </span>
                 </span>
               )}
@@ -374,7 +374,7 @@ export default function DoctorDashboardLayout() {
                 <span className="hidden sm:inline-flex text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1 rounded-full border border-amber-500/30 items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
                   <span>
-                    {isHindi ? 'प्रमाणपत्र समीक्षाधीन' : 'Credentials Under Verification'}
+                    {t('Credentials Under Verification')}
                   </span>
                 </span>
               )}
@@ -383,7 +383,7 @@ export default function DoctorDashboardLayout() {
                 <span className="hidden sm:inline-flex text-xs font-semibold bg-red-500/15 text-red-700 dark:text-red-300 px-3 py-1 rounded-full border border-red-500/30 items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>
-                    {isHindi ? 'खाता निलंबित' : 'Account Suspended'}
+                    {t('Account Suspended')}
                   </span>
                 </span>
               )}
@@ -401,11 +401,11 @@ export default function DoctorDashboardLayout() {
                   ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 shadow-md shadow-cyan-500/25'
                   : 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-700 dark:text-cyan-300'
               }`}
-              title={isHindi ? 'मरीज क्यूआर स्कैन करें' : 'Scan Patient QR Code'}
+              title={t('Scan Patient QR Code')}
             >
               <QrCode className="w-4 h-4 stroke-[2.5]" />
               <span className="hidden sm:inline">
-                {isHindi ? 'मरीज क्यूआर स्कैन' : 'Scan Patient QR'}
+                {t('Scan Patient QR')}
               </span>
             </Link>
 
@@ -417,11 +417,11 @@ export default function DoctorDashboardLayout() {
                   ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 shadow-xs'
                   : 'bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
               }`}
-              title={isHindi ? 'मेडिकल रिकॉर्ड्स' : 'Patient Medical Records'}
+              title={t('Patient Medical Records')}
             >
               <FolderHeart className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               <span className="hidden sm:inline">
-                {isHindi ? 'मेडिकल रिकॉर्ड्स' : 'Medical Records'}
+                {t('records.categories.all', {}, 'Medical Records')}
               </span>
             </Link>
 
@@ -433,11 +433,11 @@ export default function DoctorDashboardLayout() {
                   ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 shadow-xs'
                   : 'bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
               }`}
-              title={isHindi ? 'रोग अन्वेषण' : 'Explore Diseases Database'}
+              title={t('Explore Diseases Database')}
             >
               <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               <span className="hidden md:inline">
-                {isHindi ? 'रोग अन्वेषण' : 'Explore Diseases'}
+                {t('nav.explore', {}, 'Explore Diseases')}
               </span>
             </Link>
 
@@ -453,7 +453,7 @@ export default function DoctorDashboardLayout() {
                   ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
-              title={isHindi ? 'डॉक्टर सेटिंग्स' : 'Doctor Settings'}
+              title={t('Doctor Settings')}
             >
               <Settings className="w-5 h-5" />
             </Link>
@@ -466,7 +466,7 @@ export default function DoctorDashboardLayout() {
                   ? 'ring-2 ring-cyan-500/50 bg-cyan-500/15 shadow-sm'
                   : 'hover:border-cyan-500/40'
               }`}
-              title={isHindi ? 'मेरी डॉक्टर प्रोफाइल खोलें' : 'Open Doctor Profile'}
+              title={t('Open Doctor Profile')}
             >
               <div className="relative">
                 <DoctorAvatar />
@@ -483,7 +483,7 @@ export default function DoctorDashboardLayout() {
                   </span>
 
                   <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 group-hover:bg-cyan-500 group-hover:text-slate-950 transition-colors">
-                    {isHindi ? 'प्रोफाइल' : 'Profile'}
+                    {t('profile.title', {}, 'Profile')}
                   </span>
                 </div>
 
