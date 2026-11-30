@@ -1,0 +1,149 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  BioTrajectory Healthcare Intelligence Platform
+  Serverless backend running FastAPI on AWS Lambda, Amazon API Gateway, and Amazon DynamoDB.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+    AllowedValues:
+      - production
+      - staging
+      - development
+    Description: Deployment stage environment
+
+  DynamoDBTableName:
+    Type: String
+    Default: BioTrajectoryHealthReadings
+    Description: Name of the Amazon DynamoDB table for patient vital readings
+
+  GroqApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Groq API Key for AI Health Assistant (optional at deploy time, can set via Lambda console or Parameter Store)
+
+  GroqModel:
+    Type: String
+    Default: qwen/qwen3.8-27b
+    Description: Groq model identifier
+
+  FrontendUrl:
+    Type: String
+    Default: "http://localhost:5173"
+    Description: Allowed frontend origin for CORS (e.g. AWS Amplify Hosting domain)
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        ENVIRONMENT: !Ref Environment
+        DYNAMODB_TABLE_NAME: !Ref DynamoDBTableName
+        AWS_REGION: !Ref "AWS::Region"
+        GROQ_API_KEY: !Ref GroqApiKey
+        GROQ_MODEL: !Ref GroqModel
+        FRONTEND_URL: !Ref FrontendUrl
+
+Resources:
+  # =========================================================================
+  # 1. Amazon DynamoDB Table (Health Readings Persistence)
+  # =========================================================================
+  BioTrajectoryHealthReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref DynamoDBTableName
+      BillingMode: PAY_PER_REQUEST # On-Demand Free Tier eligible
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: readingKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH # Partition Key (User isolation)
+        - AttributeName: readingKey
+          KeyType: RANGE # Sort Key (measuredAt#readingId for range queries)
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false # Free Tier optimization (prevents continuous backup charges)
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: BioTrajectory
+        - Key: Environment
+          Value: !Ref Environment
+
+  # =========================================================================
+  # 2. Amazon API Gateway HTTP API (Low-latency, cost-effective v2)
+  # =========================================================================
+  BioTrajectoryHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref FrontendUrl
+          - "http://localhost:5173"
+          - "http://127.0.0.1:5173"
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Amz-Date
+          - X-Api-Key
+          - X-Amz-Security-Token
+        MaxAge: 600
+
+  # =========================================================================
+  # 3. AWS Lambda Function (FastAPI + Mangum ASGI Adapter)
+  # =========================================================================
+  BioTrajectoryBackendFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: app.main.handler
+      Policies:
+        # Least-privilege IAM policy: Read and Write only to the specific DynamoDB table
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BioTrajectoryHealthReadingsTable
+      Events:
+        ProxyRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BioTrajectoryHttpApi
+            Path: /{proxy+}
+            Method: ANY
+        RootRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BioTrajectoryHttpApi
+            Path: /
+            Method: ANY
+
+Outputs:
+  ApiGatewayEndpoint:
+    Description: HTTP API Gateway Base URL for frontend configuration (VITE_API_BASE_URL)
+    Value: !Sub "https://${BioTrajectoryHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+    Export:
+      Name: BioTrajectory-ApiEndpoint
+
+  DynamoDBTableName:
+    Description: Name of the DynamoDB health readings table
+    Value: !Ref BioTrajectoryHealthReadingsTable
+    Export:
+      Name: BioTrajectory-DynamoDBTableName
+
+  LambdaFunctionArn:
+    Description: Lambda Function ARN
+    Value: !GetAtt BioTrajectoryBackendFunction.Arn
