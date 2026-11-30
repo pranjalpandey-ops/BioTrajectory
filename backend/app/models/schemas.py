@@ -16,6 +16,15 @@ class WarningCard(BaseModel):
     actionText: str = Field(default="Consult Doctor", description="Button call to action")
 
 
+class SourceCitation(BaseModel):
+    id: str = Field(..., description="Citation unique identifier")
+    title: str = Field(..., description="Source title or topic name")
+    url: Optional[str] = Field(default=None, description="Official link to medical authority article")
+    snippet: Optional[str] = Field(default=None, description="Relevant excerpt or summary")
+    source_name: str = Field(..., description="Publishing authority (e.g. MedlinePlus, NHLBI, NIDDK, CDC)")
+    license: Optional[str] = Field(default=None, description="Content license metadata")
+
+
 class AttachmentItem(BaseModel):
     name: str = Field(..., max_length=255)
     size: Optional[str] = Field(default=None, max_length=50)
@@ -29,6 +38,7 @@ class ChatMessage(BaseModel):
     timestamp: Optional[str] = Field(default=None, description="Readable timestamp")
     attachments: Optional[List[AttachmentItem]] = Field(default=None)
     warningCard: Optional[WarningCard] = Field(default=None)
+    sources: Optional[List[SourceCitation]] = Field(default=None, description="Grounding source citations")
 
 
 class ChatRequest(BaseModel):
@@ -41,6 +51,7 @@ class ChatRequest(BaseModel):
     user_consent_given: bool = Field(default=True, description="Whether user provided consent for report reading")
     attachments: Optional[List[AttachmentItem]] = Field(default=None, description="Uploaded file metadata")
     report_ids: Optional[List[str]] = Field(default=None, max_length=5, description="Owned report IDs uploaded by this authenticated user")
+    ephemeral: Optional[bool] = Field(default=False, description="When true, do not persist symptom/turn to conversation history")
 
     @field_validator("message")
     @classmethod
@@ -59,6 +70,10 @@ class ChatResponse(BaseModel):
     warningCard: Optional[WarningCard] = Field(default=None, description="Clinical or informational warning card")
     timestamp: str = Field(..., description="Formatted response timestamp")
     model_used: Optional[str] = Field(default=None, description="Gemini model or safety engine used")
+    sources: List[SourceCitation] = Field(default_factory=list, description="Grounding medical source citations")
+    disclaimer: Optional[str] = Field(default=None, description="Prominent clinical disclaimer")
+    retrieval_status: Optional[str] = Field(default=None, description="grounded | no_source_found | emergency | unsafe_refused")
+    triage_level: Optional[str] = Field(default=None, description="Infermedica triage level if evaluated")
 
 
 class HealthStatusResponse(BaseModel):

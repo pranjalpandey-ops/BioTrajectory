@@ -21,7 +21,11 @@ import {
   FileText,
   X,
   Settings,
-  StopCircle
+  StopCircle,
+  BookOpen,
+  ExternalLink,
+  AlertCircle,
+  Lock
 } from 'lucide-react';
 
 import { Link } from 'react-router-dom';
@@ -44,7 +48,10 @@ const toMessage = (item) => ({
   text: item.text || '',
   timestamp: item.timestamp ? nowLabel(item.timestamp) : nowLabel(),
   attachments: item.attachments || [],
-  warningCard: item.warningCard || null
+  warningCard: item.warningCard || null,
+  sources: item.sources || [],
+  disclaimer: item.disclaimer || null,
+  retrievalStatus: item.retrievalStatus || null
 });
 
 
@@ -58,7 +65,7 @@ export default function AiAssistantPage() {
   const [messages, setMessages] = useState([{
     id: 'welcome',
     sender: 'assistant',
-    text: 'Hello! I am your BioTrajectory AI Health Assistant. I can explain health concepts and, when you have enabled AI analysis consent, help you understand your own recorded readings. I do not diagnose or prescribe.',
+    text: "Hello! I'm your BioTrajectory health companion. I'm here to help you make sense of your health questions, explain medical terms in everyday words, and explore your wellness trends together. How are you feeling today, or what would you like to explore?",
     timestamp: 'Welcome',
     warningCard: null
   }]);
@@ -72,6 +79,7 @@ export default function AiAssistantPage() {
   const [reports, setReports] = useState([]);
   const [error, setError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [isEphemeral, setIsEphemeral] = useState(false);
 
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
@@ -79,10 +87,10 @@ export default function AiAssistantPage() {
 
 
   const suggestedQuestions = [
-    'Summarize my recent health readings.',
-    'Explain my blood pressure readings in simple language.',
+    'What causes high blood pressure and how can I prevent it?',
+    'Explain my blood pressure readings in simple terms.',
     'What does urine protein mean?',
-    'What questions should I ask my doctor about my results?'
+    'What questions should I ask my doctor at my next visit?'
   ];
 
 
@@ -206,7 +214,8 @@ export default function AiAssistantPage() {
         await GeminiAssistantService.queryAssistant({
           query: clean ||
             'Please summarize and explain the report I uploaded. Clearly separate reported values from general explanations.',
-          reportIds: reports.map(r => r.report_id)
+          reportIds: reports.map(r => r.report_id),
+          ephemeral: isEphemeral
         });
 
       const assistantMsg = {
@@ -214,7 +223,10 @@ export default function AiAssistantPage() {
         sender: 'assistant',
         text: result.text,
         timestamp: nowLabel(result.timestamp || new Date()),
-        warningCard: result.warningCard
+        warningCard: result.warningCard,
+        sources: result.sources || [],
+        disclaimer: result.disclaimer,
+        retrievalStatus: result.retrievalStatus
       };
 
       setMessages(prev => [...prev, assistantMsg]);
@@ -508,7 +520,7 @@ export default function AiAssistantPage() {
 
       {/* Chat messages */}
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 rounded-3xl glass-card border border-slate-200 dark:border-slate-800 space-y-5">
+      <div className="flex-1 min-h-[280px] overflow-y-auto p-4 sm:p-5 rounded-3xl glass-card border border-slate-200 dark:border-slate-800 space-y-5">
 
         {historyLoading && (
           <p className="text-xs text-slate-500">
@@ -591,6 +603,74 @@ export default function AiAssistantPage() {
 
               )}
 
+              {/* Verified Medical Sources (MedlinePlus & NIH Grounding) */}
+              {msg.sources && msg.sources.length > 0 && (
+                <div className="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/80 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-400">
+                    <BookOpen size={14} />
+                    <span>Verified Medical Sources (Grounding Evidence)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
+                    {msg.sources.map((src, sIdx) => (
+                      <a
+                        key={src.id || sIdx}
+                        href={src.url || 'https://medlineplus.gov'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 hover:border-cyan-500/50 hover:bg-cyan-500/5 transition-all text-xs group block"
+                      >
+                        <div className="flex items-start justify-between gap-1">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-1 group-hover:text-cyan-600 dark:group-hover:text-cyan-400">
+                            {src.title}
+                          </span>
+                          <ExternalLink size={12} className="shrink-0 text-slate-400 group-hover:text-cyan-500 mt-0.5" />
+                        </div>
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">
+                          {src.source_name}
+                        </span>
+                        {src.snippet && (
+                          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-snug">
+                            {src.snippet}
+                          </p>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 italic mt-1">
+                    Evidence sourced from MedlinePlus and NIH. Neither MedlinePlus nor NIH endorses BioTrajectory.
+                  </p>
+                </div>
+              )}
+
+              {/* No Source Found Fallback Notice */}
+              {msg.retrievalStatus === 'no_source_found' && (
+                <div className="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
+                  <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <div>
+                    <span className="font-semibold">We couldn't find a verified medical topic for that:</span>
+                    <p className="mt-0.5 text-[11px] leading-relaxed">
+                      To keep your health information safe and accurate, I only share facts from verified clinical sources (MedlinePlus & NIH) rather than guessing. If you're wondering about a specific symptom or condition, feel free to try rephrasing or search MedlinePlus directly.
+                    </p>
+                    <div className="mt-2 flex items-center gap-3">
+                      <a
+                        href="https://medlineplus.gov"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-400 hover:underline text-[11px]"
+                      >
+                        Search MedlinePlus <ExternalLink size={11} />
+                      </a>
+                      <Link
+                        to="/dashboard/nearby-care"
+                        className="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-400 hover:underline text-[11px]"
+                      >
+                        Find Nearby Care
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              )}
+
             </div>
 
           </div>
@@ -599,9 +679,16 @@ export default function AiAssistantPage() {
 
         {isLoading && (
 
-          <div className="flex items-center gap-3 text-sm text-cyan-600 p-3">
-            <Bot className="animate-bounce" size={20} />
-            Reading your authorized context and preparing an explanation…
+          <div className="flex flex-col gap-2 p-4 rounded-3xl glass-card border border-slate-200 dark:border-slate-800 max-w-[85%] text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2 font-medium text-cyan-600 dark:text-cyan-400">
+              <Bot className="animate-spin" size={16} />
+              <span>Looking through trusted medical guides from MedlinePlus & NIH…</span>
+            </div>
+            <div className="space-y-1.5 animate-pulse mt-1">
+              <div className="h-2.5 bg-slate-200 dark:bg-slate-700 rounded w-3/4"></div>
+              <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded w-5/6"></div>
+              <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
+            </div>
           </div>
 
         )}
@@ -640,26 +727,46 @@ export default function AiAssistantPage() {
 
       <div className="p-3 rounded-3xl glass-card border border-slate-200 dark:border-slate-800 shrink-0 space-y-3">
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
 
-          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+          <div className="flex flex-wrap items-center gap-4">
 
-            <input
-              type="checkbox"
-              checked={reportConsent}
-              onChange={e => setReportConsent(e.target.checked)}
-              disabled={!hasAIConsent}
-            />
+            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
 
-            I explicitly consent to sending the selected PDF text to the AI service for explanation.
+              <input
+                type="checkbox"
+                checked={reportConsent}
+                onChange={e => setReportConsent(e.target.checked)}
+                disabled={!hasAIConsent}
+              />
 
-          </label>
+              I consent to sending attached PDF text for AI explanation.
+
+            </label>
+
+            <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+
+              <input
+                type="checkbox"
+                checked={isEphemeral}
+                onChange={e => setIsEphemeral(e.target.checked)}
+                className="rounded text-cyan-500 focus:ring-cyan-400"
+              />
+
+              <span className="inline-flex items-center gap-1">
+                <Lock size={12} className={isEphemeral ? "text-cyan-500" : "text-slate-400"} />
+                Ephemeral mode (do not save to history)
+              </span>
+
+            </label>
+
+          </div>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading || !hasAIConsent || !reportConsent}
-            className="ml-auto px-3 py-2 rounded-xl bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 text-xs font-bold flex items-center gap-2 disabled:opacity-40"
+            className="px-3 py-2 rounded-xl bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 text-xs font-bold flex items-center gap-2 disabled:opacity-40"
           >
             <Paperclip size={15} />
             {uploading ? 'Extracting PDF…' : 'Attach PDF'}
@@ -739,7 +846,7 @@ export default function AiAssistantPage() {
             placeholder={
               isRecording
                 ? 'Listening…'
-                : 'Ask about your readings, reports or health questions…'
+                : 'Ask about your health, symptoms, readings, or lab reports…'
             }
             className="flex-1 min-w-0 py-3 px-3 bg-transparent text-sm text-slate-900 dark:text-white focus:outline-none"
           />

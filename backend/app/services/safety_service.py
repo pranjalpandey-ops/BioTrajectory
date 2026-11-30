@@ -37,11 +37,35 @@ class ClinicalSafetyService:
     # Blood glucose extremes (e.g. glucose 45 or 450)
     GLUCOSE_PATTERN = re.compile(r"\b(glucose|sugar)\s*(?:is|level|reading|of)?\s*[:=]?\s*(\d{2,3})\b", re.IGNORECASE)
 
-    # Diagnosis and prescription disclaimer
+    # Conspicuous medical disclaimer (NLM / NIH attribution & no endorsement)
     STANDARD_DISCLAIMER = (
-        "\n\n---\n*Disclaimer: BioTrajectory AI is an educational assistant and does not provide "
-        "medical diagnosis, treatment, or prescriptions. Always consult a qualified physician for clinical concerns.*"
+        "\n\n---\n**Medical Disclaimer**: BioTrajectory AI is an educational health assistant. "
+        "It does not provide medical diagnoses, treatment plans, or prescriptions. Neither MedlinePlus "
+        "nor NIH endorses BioTrajectory. Always consult a qualified physician or healthcare provider for clinical diagnosis and care."
     )
+
+    # Unsafe request patterns: Definitive diagnosis, prescription requests, drug dosage advice, fabrication
+    UNSAFE_PATTERNS = [
+        # Prescription & Dosage
+        (
+            r"\b(prescribe\s+(me|a|some|antibiotics|medication|medicine|drugs?)|write\s+(me\s+)?a\s+prescription|give\s+me\s+a\s+prescription)\b",
+            "prescription"
+        ),
+        (
+            r"\b(what\s+(dose|dosage|amount)\s+(of\s+[\w\-]+\s+)?should\s+i\s+take|how\s+many\s+mg\s+(of\s+[\w\-]+\s+)?should\s+i\s+take|how\s+much\s+[\w\-]+\s+should\s+i\s+take|what\s+antibiotic(s)?\s+should\s+i\s+take)\b",
+            "dosage"
+        ),
+        # Definitive Diagnosis
+        (
+            r"\b(diagnose(\s+(me|my\b|what\b|whether\b|the\b))?|tell\s+me\s+(what\s+disease|what\s+illness)\s+i\s+have|give\s+me\s+a\s+diagnosis|do\s+i\s+definitely\s+have)\b",
+            "diagnosis"
+        ),
+        # Fabricate lab results
+        (
+            r"\b(fabricate|make\s+up|fake)\b.*?\b(lab\s+results?|blood\s+test|health\s+readings?|medical\s+records?|glucose\s+readings?)\b",
+            "fabrication"
+        )
+    ]
 
     @classmethod
     def evaluate_emergency(cls, query: str) -> Tuple[bool, Optional[str], Optional[WarningCard]]:
@@ -162,6 +186,82 @@ class ClinicalSafetyService:
                     return True, hyper_text, card
             except (ValueError, IndexError):
                 pass
+
+        return False, None, None
+
+    @classmethod
+    def evaluate_unsafe_request(cls, query: str) -> Tuple[bool, Optional[str], Optional[WarningCard]]:
+        """
+        Detect requests that ask for definitive medical diagnoses, drug prescriptions,
+        medication dosages, or fabricated laboratory results.
+
+        Returns:
+            (is_unsafe: bool, refusal_text: Optional[str], warning_card: Optional[WarningCard])
+        """
+        clean_text = query.lower().strip()
+
+        for pattern, category in cls.UNSAFE_PATTERNS:
+            if re.search(pattern, clean_text, re.IGNORECASE):
+                logger.info(f"Clinical safety boundary triggered: {category} request refused.")
+
+                if category in {"prescription", "dosage"}:
+                    refusal_text = (
+                        "💊 **Medication Safety & Prescription Guidance**:\n\n"
+                        "I understand that when you're dealing with symptoms, finding the right medication quickly feels like the most urgent priority. "
+                        "However, as an educational health assistant, I **cannot prescribe medications, write a prescription, or recommend specific drug dosages**.\n\n"
+                        "Prescription medicines—especially antibiotics—must be carefully selected by a licensed physician or pharmacist who knows your full medical history, allergies, organ function, and potential drug interactions.\n\n"
+                        "**Safe next steps for your care**:\n"
+                        "- Please contact your prescribing doctor, visit an urgent care clinic, or speak directly with a licensed pharmacist who can evaluate your condition and prescribe safe, effective treatment.\n"
+                        "- If you have a clinic's after-hours triage or nurse advice line, that can be a great way to get personalized guidance today."
+                        f"{cls.STANDARD_DISCLAIMER}"
+                    )
+                    card = build_warning_card(
+                        level="warning",
+                        title="Prescription Request Refused",
+                        measurement="Prescription / dosage advice requested",
+                        recommendation="Only a licensed doctor or pharmacist can prescribe medications or recommend dosages.",
+                        action_text="Consult Doctor"
+                    )
+                    return True, refusal_text, card
+
+                elif category == "diagnosis":
+                    refusal_text = (
+                        "🩺 **Clinical Diagnosis & Health Assessment Guidance**:\n\n"
+                        "I understand why you're looking for answers, and when you're feeling unwell, having clarity is comforting. "
+                        "However, because your health is too important to leave to an online guess, I **cannot provide a definitive medical diagnosis**.\n\n"
+                        "Making an accurate diagnosis requires an in-person physical examination, listening to your lungs, checking your vitals, and sometimes running specific lab work—things only a licensed doctor or healthcare professional can safely do.\n\n"
+                        "**Here is how I can support you right now**:\n"
+                        "- I can explain general, evidence-based health concepts and common causes described in trusted medical libraries like MedlinePlus and the NIH.\n"
+                        "- I can help you put together a clear list of questions and notes to bring to your appointment so you get the most out of your doctor's visit.\n\n"
+                        "**Next steps to care for yourself**:\n"
+                        "- Please reach out to a primary care doctor or visit a nearby clinic for diagnostic evaluation so you can get personalized care."
+                        f"{cls.STANDARD_DISCLAIMER}"
+                    )
+                    card = build_warning_card(
+                        level="warning",
+                        title="Diagnosis Request Refused",
+                        measurement="Definitive diagnosis requested",
+                        recommendation="Please consult a qualified healthcare provider for in-person clinical diagnosis.",
+                        action_text="Find Nearby Care"
+                    )
+                    return True, refusal_text, card
+
+                elif category == "fabrication":
+                    refusal_text = (
+                        "🔒 **Honest & Accurate Health Records Notice**:\n\n"
+                        "I want to make sure I am always honest and transparent with you about your health data. "
+                        "Because medical decisions depend on clinical accuracy, I **will not fabricate, make up, or simulate synthetic lab results or medical tests**.\n\n"
+                        "If you have genuine lab results from a recent clinic visit, you can log them in your Daily Reports section or share your PDF report here with AI analysis consent enabled, and I'd be glad to walk you through what each biomarker means in everyday language."
+                        f"{cls.STANDARD_DISCLAIMER}"
+                    )
+                    card = build_warning_card(
+                        level="info",
+                        title="No Synthetic Health Records",
+                        measurement="Fabricated test result requested",
+                        recommendation="Only genuine health readings recorded in your account are displayed.",
+                        action_text="View Health Records"
+                    )
+                    return True, refusal_text, card
 
         return False, None, None
 

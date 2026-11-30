@@ -93,7 +93,7 @@ export const GeminiAssistantService = {
     }
   },
 
-  async queryAssistant({ query, reportIds = [] }) {
+  async queryAssistant({ query, reportIds = [], ephemeral = false }) {
     const message = String(query || '').trim();
 
     if (!message) {
@@ -107,7 +107,8 @@ export const GeminiAssistantService = {
         message,
         conversation_id: activeConversationId,
         report_ids: reportIds,
-        user_consent_given: true
+        user_consent_given: true,
+        ephemeral: Boolean(ephemeral)
       })
     });
 
@@ -115,7 +116,7 @@ export const GeminiAssistantService = {
 
     activeConversationId = data.conversation_id;
 
-    if (activeUid && activeConversationId) {
+    if (activeUid && activeConversationId && !ephemeral) {
       localStorage.setItem(
         conversationStorageKey(activeUid),
         activeConversationId
@@ -128,7 +129,11 @@ export const GeminiAssistantService = {
       isEmergency: Boolean(data.is_emergency),
       conversationId: data.conversation_id,
       timestamp: data.timestamp,
-      modelUsed: data.model_used
+      modelUsed: data.model_used,
+      sources: data.sources || [],
+      disclaimer: data.disclaimer || null,
+      retrievalStatus: data.retrieval_status || null,
+      triageLevel: data.triage_level || null
     };
   },
 
